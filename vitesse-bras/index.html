@@ -48,7 +48,7 @@ section>.lab,.lab{margin:14px 0 6px;font-weight:600;font-size:15px}.seg{display:
 html{scroll-padding-top:calc(78px + env(safe-area-inset-top))}
 header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:66px}header div{min-width:0}header p{font-size:13px}
 header button{flex:none;display:flex;align-items:center;gap:7px;background:#ffffff1f;border:1px solid #ffffff59;color:#fff;border-radius:22px;padding:6px 14px;min-height:44px}#nb{background:#fff;color:var(--ink);border-radius:11px;min-width:22px;padding:0 6px;font-size:14px;line-height:22px;text-align:center}
-#hist{background:none;border:0;padding:0}.chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 10px;padding:0 16px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}.chips button{flex:none;border-radius:22px;padding:6px 16px;border-color:var(--line)}.chips button.on{border-color:var(--ink)}
+#hist{background:none;border:0;padding:0}.chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 10px;padding:0 16px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}.chips button{flex:none;border-radius:22px;padding:6px 16px;border-color:var(--line)}#sup1{width:100%;margin-top:10px;color:#a51d1d;border-color:var(--line);font-weight:500}.chips button.on{border-color:var(--ink)}
 #moy{margin:4px 0 12px;font-weight:600;font-size:15px}.tu .tg{font-weight:700}.tu .tg+small{margin-top:0}
 #list{display:grid;gap:10px;margin-bottom:14px}#list details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 14px}#list summary{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:12px;align-items:center;list-style:none;padding:12px 0}#list summary::-webkit-details-marker{display:none}
 .ava{width:46px;height:46px;border-radius:50%;background:#dfe6f2;display:grid;place-items:center;font-size:17px;font-weight:700}.ava.r1{background:var(--ink);color:#fff}
@@ -103,9 +103,9 @@ main.lst>:not(#hist){display:none!important}
   <div class="hero"><div><small>Main</small><b id="vmax"></b><small>km/h</small></div><div id="tipbox"><small>Tête de raquette</small><b id="vtip"></b><small>km/h (estimé)</small></div></div>
   <p class="note" id="qual"></p>
   <canvas id="traj" height="400"></canvas>
+  <p class="note" style="text-align:center;margin:6px 0 0">Tourne avec le doigt</p>
   <div class="leg ovl"></div>
   <button class="go" id="play">Rejouer au ralenti</button>
-  <div class="seg" style="margin-top:10px"><button data-v="c">Côté</button><button data-v="b">Dos</button><button data-v="f">Face</button><button data-v="d">Dessus</button></div>
 </section>
 <section id="supsec">
   <h2 id="suph"></h2>
@@ -129,12 +129,7 @@ main.lst>:not(#hist){display:none!important}
     <p class="note" id="cur"></p>
   </details>
   <details><summary>Tous les chiffres</summary><dl id="mes"></dl></details>
-  <details><summary>Corriger ce geste</summary>
-    <label>Joueur<select id="attr"></select></label>
-    <label style="margin-top:10px">Tourner le geste autour du joueur<input id="dir" type="range" min="-90" max="90" step="5" value="0" style="padding:0"></label>
-    <p class="note">Le trajet de la main est mesuré. Le corps est dessiné à une place supposée.</p>
-    <div class="row"><button id="sup1" style="color:#a51d1d;border-color:#a51d1d">Supprimer ce geste</button></div>
-  </details>
+  <button id="sup1">Supprimer ce geste</button>
 </section>
 </div>
 
@@ -271,6 +266,7 @@ return{analyse,detector,simulate,len,dot};
 const $=i=>document.getElementById(i),fr=(x,d=0)=>x.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d}),K=3.6;
 const SPORTS={'Tennis':{L:.5,g:['Coup droit','Revers','Service','Volée','Smash']},'Badminton':{L:.52,g:['Smash','Dégagement','Revers','Drive','Service']},'Tennis de table':{L:.15,g:['Coup droit','Revers','Topspin','Service','Poussette']},'Lancers':{L:0,g:['Javelot / vortex','Balle','Disque','Handball','Ultimate']}};
 const KEY='vitesse-bras-v1';let H=[];try{H=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+H.forEach(r=>{delete r.dir});
 let cur=null,ov=[],mod='',ti=0,view={y:0,p:0},votes=[0,0],timer=0;
 const MAX=400;let lost=0;
 const save=()=>{while(H.length>MAX){H.pop();lost++}for(;;){try{localStorage.setItem(KEY,JSON.stringify(H));break}catch(e){if(e.name!=='QuotaExceededError'||H.length<2)break;H.pop();lost++}}
@@ -312,10 +308,8 @@ function show(){
     const rows=[['Accélération maximum',fr(r.amax)+' m/s²'],['Freinage maximum',fr(-r.amin)+' m/s²'],['Vitesse mini avant la frappe',r.mn?fr(r.mn.v*K,1)+' km/h':'pas de creux'],['Maximum atteint après',fr(r.t[r.im],2)+' s'],['Durée du geste',fr(r.dur,2)+' s'],['Distance parcourue par la main',fr(r.dist,1)+' m'],['Rotation maximum',fr(r.rot)+' °/s'],['Fiabilité',bad(r)?'à refaire':['faible','moyenne','bonne'][r.ql]+(r.sat?' (pic reconstitué)':'')]];
     $('mes').innerHTML=rows.map(x=>`<dt>${x[0]}</dt><dd>${x[1]}</dd>`).join('');
     $('qual').className=bad(r)?'note err':'note';$('qual').textContent=bad(r)?'À refaire : fige-toi bien avant et après le geste.':r.rotsat?'Geste très rapide : vitesse sans doute sous-estimée.':['Mesure peu fiable : fige-toi bien avant et après.','',''][r.ql];
-    opts($('attr'),[['','Sans nom'],...noms().map(n=>['j'+n,n])],r.nom?'j'+r.nom:'');$('attr').parentNode.hidden=r.sim;
     if(mod&&sx(r))mod=sx(r);sup();draw()}
   liste()}
-$('attr').onchange=()=>{cur.nom=$('attr').value.slice(1);save();show()};
 const quand=r=>new Date(r.id).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),coup=r=>r.sport+', '+r.geste,same=(a,b)=>a.sport===b.sport&&a.geste===b.geste;
 let fj='*',fc='*',ouv=null;
 /* page des gestes : adresse #gestes, pour que le bouton retour du téléphone marche aussi */
@@ -454,7 +448,6 @@ function body(r){
   B=B.map((_,i)=>[0,1,2].map(j=>{let z=0,c=0;for(let u=Math.max(0,i-3);u<=Math.min(n-1,i+3);u++){z+=B[u][j];c++}return z/c}));
   return{P,yaw,B,S,g,h,arm,sw,sh,R}}
 function traj(r){
-  $('dir').value=r.dir||0;
   const[x,w,h]=ctx($('traj')),cy=Math.cos(view.y),sy=Math.sin(view.y),cp=Math.cos(view.p),sp=Math.sin(view.p),b=body(r),i=ti,L=SPORTS[r.sport].L,O=autres().map(o=>({...o,P:body(o).P}));
   const pr=p=>{const a=p[0]*cy-p[1]*sy,d=p[0]*sy+p[1]*cy;return[a,p[2]*cp+d*sp]};
   const pts=b.P.concat(L?b.P.map((p,j)=>{const a=b.R(r.ax[j]);return p.map((z,q)=>z+a[q]*(L+.1))}):[],[[0,0,0],[0,0,b.h]],...O.map(o=>o.P)),c3=[0,1,2].map(k=>{const q=pts.map(p=>p[k]);return(Math.max(...q)+Math.min(...q))/2}),cc=pr(c3),rad=Math.max(...pts.map(p=>Math.hypot(...p.map((z,k)=>z-c3[k]))))+.25;
@@ -493,10 +486,8 @@ function draw(){if(!cur)return;const A=autres();
 const side=()=>view={y:cur&&cur.main==='G'?Math.PI-.35:.35,p:.12};
 const prof=()=>{if(J[qui]){J[qui]={main:$('main').value,taille:tl(),sexe:$('sexe').value};saveJ()}resume();if(cur&&!cur.sim&&(cur.nom||'')===qui||cur&&cur.sim){const c=cur.main!==$('main').value;cur.main=$('main').value;cur.taille=tl();cur.sexe=$('sexe').value;if(mod&&sx(cur))mod=sx(cur);if(c)side();save();sup();draw()}liste()};
 $('main').onchange=$('taille').onchange=$('sexe').onchange=prof;
-$('dir').oninput=()=>{if(cur){cur.dir=+$('dir').value;draw()}};$('dir').onchange=save;
 for(const id of['cv','ca']){const c=$(id),m=e=>{if(e.type==='pointermove'&&!e.buttons)return;stopPlay();const t=c._inv(e.clientX-c.getBoundingClientRect().left);ti=cur.t.reduce((b,x,i)=>Math.abs(x-t)<Math.abs(cur.t[b]-t)?i:b,0);draw()};c.onpointerdown=c.onpointermove=m}
 {let l=null;const c=$('traj');c.onpointerdown=e=>{l=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};c.onpointermove=e=>{if(!l)return;view.y+=(e.clientX-l[0])*.01;view.p=Math.max(0,Math.min(1.57,view.p+(e.clientY-l[1])*.01));l=[e.clientX,e.clientY];draw()};c.onpointerup=c.onpointercancel=()=>l=null}
-document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view={c:{y:cur.main==='G'?Math.PI:0,p:0},d:{y:Math.PI/2,p:Math.PI/2},f:{y:-Math.PI/2,p:.05},b:{y:Math.PI/2,p:.05}}[b.dataset.v];draw()});
 function stopPlay(){cancelAnimationFrame(timer);timer=0;$('play').textContent='Rejouer au ralenti'}
 $('play').onclick=()=>{if(timer)return stopPlay();$('play').textContent='Arrêter';const a=performance.now();const f=n=>{const t=(n-a)/4000;ti=cur.t.findIndex(x=>x>=t);if(ti<0){ti=cur.im;stopPlay();draw();return}draw();timer=requestAnimationFrame(f)};timer=requestAnimationFrame(f)};
 addEventListener('resize',draw);
