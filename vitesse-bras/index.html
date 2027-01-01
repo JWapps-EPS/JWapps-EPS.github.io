@@ -55,6 +55,10 @@ canvas{width:100%;display:block;touch-action:pan-y}#traj{touch-action:none;backg
     <label>Sport<select id="sport"></select></label>
     <label>Geste<select id="geste"></select></label>
   </div>
+  <div class="two">
+    <label>Main<select id="main"><option value="D">Droitier</option><option value="G">Gaucher</option></select></label>
+    <label>Taille du joueur (cm)<input id="taille" type="number" inputmode="numeric" min="100" max="210" value="165"></label>
+  </div>
   <label>Nom du joueur (facultatif)<input id="nom" autocomplete="off" maxlength="30"></label>
   <div class="row" style="margin-bottom:10px"><button class="go" id="go">Démarrer les mesures</button></div>
   <p id="msg" class="note" role="status">Tiens le téléphone comme un manche : le haut du téléphone pointe vers la tête de raquette.</p>
@@ -77,11 +81,12 @@ canvas{width:100%;display:block;touch-action:pan-y}#traj{touch-action:none;backg
   <p class="note" id="cur">Glisse le doigt sur une courbe pour parcourir le geste.</p>
 </section>
 <section>
-  <h2>Trajectoire de la main</h2>
+  <h2>Trajectoire autour du joueur</h2>
   <div class="leg"><span>lent<span class="ramp"></span>rapide</span></div>
-  <canvas id="traj" height="320"></canvas>
-  <div class="row"><button data-v="c">De côté</button><button data-v="d">De dessus</button><button data-v="f">De face</button><button id="play">Rejouer au ralenti</button></div>
-  <p class="note">Fais tourner la vue avec le doigt. Le trait gris montre l'axe du téléphone. La forme est fiable sur un geste bref, la taille est approximative.</p>
+  <canvas id="traj" height="400"></canvas>
+  <div class="row"><button data-v="c">De côté</button><button data-v="d">De dessus</button><button data-v="f">De face</button><button data-v="b">De dos</button><button id="play">Rejouer au ralenti</button></div>
+  <label style="margin-top:12px">Orienter le geste par rapport au joueur<input id="dir" type="range" min="-90" max="90" step="5" value="0" style="padding:0"></label>
+  <p class="note">Fais tourner la vue avec le doigt. Le trajet de la main est mesuré. Le personnage est une reconstitution : le téléphone ne sait pas où est le corps, il est donc placé selon le geste choisi, la main et la taille.</p>
 </section>
 </div>
 
@@ -136,11 +141,23 @@ function solve(S,i0,i1,map,L){
       for(let k=0;k<3;k++)if(clip[i][k]&&md[k]*f[i][k]>0&&Math.abs(md[k])>Math.abs(f[i][k]))f[i][k]=md[k]}
   }
   const a=f.map((x,i)=>add(rot(q[i],x),[0,0,g],-1));
+  /* enregistrement long : on ne garde que la frappe, entre les deux instants les plus calmes qui l'entourent,
+     sinon l'erreur d'intégration grossit avec la durée */
+  let A=0,B=n-1;
+  if(t[n-1]>1.7){const wl=w.map(len),al2=a.map(len),sm=(y,i,k)=>{let z=0,c=0;for(let j=Math.max(0,i-k);j<=Math.min(n-1,i+k);j++){z+=y[j];c++}return z/c};
+    let pk=0,pm=0;for(let i=0;i<n;i++){const z=sm(wl,i,2)*9+sm(al2,i,2);if(z>pm){pm=z;pk=i}}
+    const calm=(x,y,d)=>{if(x<=0&&d<0)x=0;let b=-1,m=1e9;for(let i=0;i<n;i++)if(t[i]>=x&&t[i]<=y){const z=sm(wl,i,2)+sm(al2,i,2)/4+Math.abs(t[i]-t[pk])*.4;if(z<m){m=z;b=i}}return b};
+    if(t[pk]>1.3){const i=calm(t[pk]-1.3,t[pk]-.3,-1);if(i>=0)A=i}
+    if(t[n-1]-t[pk]>.9){const i=calm(t[pk]+.2,t[pk]+.9,1);if(i>=0)B=i}}
+  const cut=y=>y.slice(A,B+1),T0=t[A];return fin(cut(t).map(x=>x-T0),cut(a),cut(q),cut(w),L,{tilt,sat,lever,cut:A>0||B<n-1});
+}
+function fin(t,a,q,w,L,o){
+  const n=t.length;
   let v=[[0,0,0]];for(let i=1;i<n;i++)v.push(add(v[i-1],add(a[i],a[i-1]),(t[i]-t[i-1])/2));
   const ve=v[n-1];v=v.map((x,i)=>add(x,ve,-t[i]/t[n-1]));
   let p=[[0,0,0]];for(let i=1;i<n;i++)p.push(add(p[i-1],add(v[i],v[i-1]),(t[i]-t[i-1])/2));
   const ax=q.map(x=>rot(x,[0,1,0])),vt=v.map((x,i)=>add(x,cross(rot(q[i],w[i]),mul(ax[i],L))));
-  return{t,a,v,p,ax,vt,w,tilt,sat,lever,drift:len(ve)};
+  return{t,a,v,p,ax,fx:q.map(x=>rot(x,[1,0,0])),vt,w,...o,drift:len(ve)};
 }
 function analyse(S,i0,i1,L,votes){
   const R=[0,1].map(m=>solve(S,i0,i1,m,L));
@@ -157,12 +174,12 @@ function analyse(S,i0,i1,L,votes){
   const ws=r.w.map(len),wm=Math.max(...ws);
   const rel=r.drift/(vm||1),td=r.tilt*57.3;
   const ql=(rel<.25&&td<12&&!r.sat)?2:(rel<.7&&td<30)?1:0;
-  return{t:r.t.map(x=>+x.toFixed(4)),v:sp.map(x=>+x.toFixed(3)),at:at.map(x=>+x.toFixed(1)),p:r.p.map(tr),ax:r.ax.map(tr),im,vmax:vm,vtip:Math.max(...st),amax:Math.max(...at),amin:Math.min(...at),gmax:Math.max(...r.a.map(len))/9.81,rot:wm*57.3,rotsat:wm>34.4,mn,dist,dur:r.t[n-1],sat:r.sat,ql};
+  return{t:r.t.map(x=>+x.toFixed(4)),v:sp.map(x=>+x.toFixed(3)),at:at.map(x=>+x.toFixed(1)),p:r.p.map(tr),ax:r.ax.map(tr),fx:r.fx.map(tr),im,cut:r.cut,vmax:vm,vtip:Math.max(...st),amax:Math.max(...at),amin:Math.min(...at),gmax:Math.max(...r.a.map(len))/9.81,rot:wm*57.3,rotsat:wm>34.4,mn,dist,dur:r.t[n-1],sat:r.sat,ql};
 }
 /* Détection automatique : immobile → geste → immobile */
 function detector(on){
   let S=[],st='wait',q0=null,i0=0,g=9.81;
-  const quiet=s=>len(s.r)<.6&&Math.abs(len(s.f)-g)<1;
+  const quiet=s=>len(s.r)<(st==='move'?1.1:.6)&&Math.abs(len(s.f)-g)<(st==='move'?1.6:1);
   return{get state(){return st},push(s){
     S.push(s);const n=S.length;
     if(quiet(s)){if(q0===null)q0=s.t}else q0=null;
@@ -170,21 +187,21 @@ function detector(on){
     if(st==='wait'){if(calm>.5){st='ready';on('ready')}}
     else if(st==='ready'){if(len(s.r)>1.6||Math.abs(len(s.f)-g)>2.5){let j=n-1;while(j>0&&!quiet(S[j]))j--;i0=Math.max(0,j-3);st='move';on('move')}}
     else{ if(s.t-S[i0].t>7){st='wait';q0=null;on('long')}
-      else if(calm>.4){let j=n-1;while(S[j].t>q0+.06)j--;on('stroke',S.slice(Math.max(0,i0-20)),Math.min(i0,20),j-Math.max(0,i0-20));st='ready';S=S.slice(-60);return}}
+      else if(calm>.3){let j=n-1;while(S[j].t>q0+.06)j--;on('stroke',S.slice(Math.max(0,i0-20)),Math.min(i0,20),j-Math.max(0,i0-20));st='ready';S=S.slice(-60);return}}
     if(st!=='move'&&S.length>900)S=S.slice(-120);
   }};
 }
 /* Geste simulé, de vitesse connue : sert d'exemple et de test */
-function simulate({hz=60,limit=1e9,amp=3.2,dur=.4,arm=.62,map=0,noise=.05,slide=.35}={}){
-  const mj=x=>x<=0?0:x>=1?1:x*x*x*(10-15*x+6*x*x),T0=.8,T=T0+.7+dur+.9;
+function simulate({hz=60,limit=1e9,amp=3.2,dur=.4,arm=.62,map=0,noise=.05,slide=.35,wob=0}={}){
+  const mj=x=>x<=0?0:x>=1?1:x*x*x*(10-15*x+6*x*x),T0=.8,T1=T0+.7+dur,T=T1+.9+(wob?3.2:0),W=t=>wob&&t>T1?wob*mj((t-T1)/.3)*mj((T1+3.2-t)/.3):0;
   const th=t=>-1.3*mj((t-T0)/.65)+(1.3*0+amp)*mj((t-T0-.62)/dur),tw=t=>-.5*mj((t-T0)/.6)+1.3*mj((t-T0-.66)/dur);
   const ax=unit([.25,-.15,1]),qi=rv([.35,.15,2.9]);
   const Q=t=>qm(rv(mul(ax,th(t))),qm(qi,rv([0,tw(t),0]))),P=t=>add(rot(rv(mul(ax,th(t))),[.1,-arm,-.1]),[slide*mj((t-T0-.5)/.6),0,.1*mj((t-T0-.5)/.6)]);
-  const h=1e-3,S=[];let tv=0;const R=()=>(Math.random()-.5)*2*noise;
-  for(let t=0;t<T;t+=1/hz){const a=mul(add(add(P(t+h),P(t-h)),P(t),-2),1/h/h),q=Q(t),c=[q[0],-q[1],-q[2],-q[3]];
-    const d=qm(c,Q(t+h)),w=mul([d[1],d[2],d[3]],2/h*(d[0]<0?-1:1));
+  const P0=P,Q0=Q;const PW=t=>add(P0(t),mul([Math.sin(7*t),Math.cos(5*t),Math.sin(6*t+1)],.09*W(t))),QW=t=>qm(Q0(t),rv(mul([Math.sin(6*t),Math.sin(5*t+2),Math.cos(7*t)],.35*W(t))));const h=1e-3,S=[];let tv=0;const R=()=>(Math.random()-.5)*2*noise;
+  for(let t=0;t<T;t+=1/hz){const a=mul(add(add(PW(t+h),PW(t-h)),PW(t),-2),1/h/h),q=QW(t),c=[q[0],-q[1],-q[2],-q[3]];
+    const d=qm(c,QW(t+h)),w=mul([d[1],d[2],d[3]],2/h*(d[0]<0?-1:1));
     S.push({t,f:rot(c,add(a,[0,0,9.81])).map(x=>Math.max(-limit,Math.min(limit,x+R()))),r:(map?w:[w[2],w[0],w[1]]).map(x=>x+R()*.2)})}
-  for(let t=0;t<T;t+=h)tv=Math.max(tv,len(add(P(t+h),P(t-h),-1))/2/h);
+  for(let t=0;t<T;t+=h)tv=Math.max(tv,len(add(PW(t+h),PW(t-h),-1))/2/h);
   return{S,vmax:tv};
 }
 return{analyse,detector,simulate,len,dot};
@@ -199,13 +216,16 @@ const save=()=>{while(H.length>80)H.pop();for(;;){try{localStorage.setItem(KEY,J
 $('sport').innerHTML=Object.keys(SPORTS).map(s=>`<option>${s}</option>`).join('');
 const fillG=()=>$('geste').innerHTML=SPORTS[$('sport').value].g.map(s=>`<option>${s}</option>`).join('');fillG();$('sport').onchange=fillG;
 
+const tl=()=>Math.max(100,Math.min(210,+$('taille').value||165));
 function record(S,i0,i1,sim){
   const sp=$('sport').value,r=Core.analyse(S,i0,i1,SPORTS[sp].L,sim?[0,0]:votes);
   if(!(r.vmax>1.2)||r.dur<.15)return null;
-  Object.assign(r,{id:Date.now(),sport:sp,geste:$('geste').value,nom:sim?'Exemple simulé':$('nom').value.trim(),sim:!!sim});
+  Object.assign(r,{id:Date.now(),sport:sp,geste:$('geste').value,nom:sim?'Exemple simulé':$('nom').value.trim(),sim:!!sim,main:$('main').value,taille:tl()});
   if(!sim){H.unshift(r);save()}
-  cur=r;cmp=null;ti=r.im;return r;
+  cur=r;cmp=null;ti=r.im;side();return r;
 }
+/* une main reste à portée de bras : au-delà, la mesure a dérivé */
+const bad=r=>{const e=Math.hypot(...[0,1,2].map(k=>{const q=r.p.map(p=>p[k]);return Math.max(...q)-Math.min(...q)}));return e>3.2||r.dist>8||r.vmax>r.rot/57.3*1.3+4};
 const nm=r=>[r.nom,r.geste].filter(Boolean).join(', ');
 function show(){
   $('res').hidden=!cur;$('hist').hidden=!H.length;
@@ -213,12 +233,12 @@ function show(){
     $('titre').textContent=nm(r)+' ('+r.sport+')';$('vmax').textContent=fr(r.vmax*K);$('vtip').textContent=fr(r.vtip*K);$('tipbox').hidden=!SPORTS[r.sport].L;
     const rows=[['Accélération maximum',fr(r.amax)+' m/s²'],['Freinage maximum',fr(-r.amin)+' m/s²'],['Vitesse mini avant la frappe',r.mn?fr(r.mn.v*K,1)+' km/h':'pas de creux'],['Maximum atteint après',fr(r.t[r.im],2)+' s'],['Durée du geste',fr(r.dur,2)+' s'],['Distance parcourue par la main',fr(r.dist,1)+' m'],['Rotation maximum',fr(r.rot)+' °/s']];
     $('mes').innerHTML=rows.map(x=>`<dt>${x[0]}</dt><dd>${x[1]}</dd>`).join('');
-    $('qual').textContent='Fiabilité : '+['faible. Fige-toi bien une demi-seconde avant et après le geste, puis recommence.','moyenne.','bonne.'][r.ql]+(r.sat?' Geste trop violent pour l\'accéléromètre : le pic a été reconstitué avec le gyroscope.':'')+(r.rotsat?' Gyroscope à sa limite : vitesse sans doute sous-estimée.':'');
+    $('qual').className=bad(r)?'note err':'note';$('qual').textContent=bad(r)?'Mesure incohérente, à refaire : la main ne peut pas aller aussi loin. Fige-toi bien avant et après le geste.':'Fiabilité : '+['faible. Fige-toi bien une demi-seconde avant et après le geste, puis recommence.','moyenne.','bonne.'][r.ql]+(r.sat?' Geste trop violent pour l\'accéléromètre : le pic a été reconstitué avec le gyroscope.':'')+(r.rotsat?' Gyroscope à sa limite : vitesse sans doute sous-estimée.':'');
     draw()}
-  const best=Math.max(0,...H.map(r=>r.vmax));
+  const best=Math.max(0,...H.filter(r=>!bad(r)).map(r=>r.vmax));
   $('list').replaceChildren(...H.map(r=>{const d=document.createElement('div');d.className='h'+(r===cur?' cur':'');
-    const n=document.createElement('button');n.className='n';n.textContent=nm(r);const s=document.createElement('small');s.textContent=r.sport+', '+new Date(r.id).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+(r.vmax===best?', record':'');n.append(s);
-    n.onclick=()=>{cur=r;cmp=null;ti=r.im;show();$('res').scrollIntoView({behavior:'smooth'})};
+    const n=document.createElement('button');n.className='n';n.textContent=nm(r);const s=document.createElement('small');s.textContent=r.sport+', '+new Date(r.id).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+(bad(r)?', à refaire':r.vmax===best?', record':'');n.append(s);
+    n.onclick=()=>{cur=r;cmp=null;ti=r.im;side();show();$('res').scrollIntoView({behavior:'smooth'})};
     const v=document.createElement('strong');v.textContent=fr(r.vmax*K)+' km/h';
     const c=document.createElement('button');c.textContent='Comparer';c.hidden=!cur||r===cur;c.className=r===cmp?'on':'';c.onclick=()=>{cmp=cmp===r?null:r;show();if(cmp)$('cv').scrollIntoView({behavior:'smooth',block:'center'})};
     d.append(n,v,c);return d}));
@@ -243,32 +263,66 @@ function chart(c,r,Y,k,other){
 }
 const RAMP=[[156,196,234],[91,111,192],[138,47,124],[207,46,46]];
 const ramp=u=>{u=Math.max(0,Math.min(.9999,u))*3;const i=Math.floor(u),f=u-i;return`rgb(${RAMP[i].map((a,j)=>Math.round(a+(RAMP[i+1][j]-a)*f))})`};
+/* position supposée de la main à la vitesse max : [devant, côté de la main, hauteur], pour 1,65 m */
+const POS={'Coup droit':[.35,.55,.95],'Revers':[.45,-.3,.95],'Service':[.25,.3,1.9],'Volée':[.5,.45,1.25],'Smash':[.25,.3,1.9],'Dégagement':[.2,.3,1.9],'Drive':[.45,.45,1.3],'Topspin':[.35,.45,1.05],'Poussette':[.45,.2,1.05],'Javelot / vortex':[.2,.32,1.85],'Balle':[.25,.32,1.8],'Handball':[.25,.35,1.8],'Disque':[.3,.6,1.15],'Ultimate':[.5,.2,1.1],'Badminton/Service':[.4,.3,.8],'Tennis de table/Coup droit':[.35,.45,1.05],'Tennis de table/Revers':[.45,.05,1.1],'Tennis de table/Service':[.35,.2,1.05]};
+function body(r){
+  const g=r.main==='G'?1:-1,h=(r.taille||165)/100,k=h/1.65,a=POS[r.sport+'/'+r.geste]||POS[r.geste],o=[a[0]*k,a[1]*k*g,a[2]*k],d=-(r.dir||0)/57.3,c=Math.cos(d),s=Math.sin(d),R=p=>[p[0]*c-p[1]*s,p[0]*s+p[1]*c,p[2]],c0=R(r.p[r.im]);
+  const P=r.p.map(p=>{const q=R(p);return q.map((x,j)=>x-c0[j]+o[j])}),n=P.length,arm=.39*h,sw=.115*h,sh=.82*h;
+  /* le tronc suit la main, et le corps se déplace si elle sort de la portée du bras */
+  const ph=P.map(p=>Math.atan2(p[1],p[0]));for(const st of[1,-1])for(let i=r.im+st;i>=0&&i<n;i+=st){while(ph[i]-ph[i-st]>Math.PI)ph[i]-=2*Math.PI;while(ph[i]-ph[i-st]<-Math.PI)ph[i]+=2*Math.PI}
+  const yaw=ph.map(x=>Math.max(-1.5,Math.min(1.5,.6*(x-ph[r.im]))));
+  const S=(b,y)=>[b[0]-Math.sin(y)*g*sw,b[1]+Math.cos(y)*g*sw,b[2]+sh];
+  let B=P.map((p,i)=>{const q=S([0,0,0],yaw[i]),e=p.map((x,j)=>x-q[j]),l=Math.hypot(...e),m=Math.max(0,l-arm)/l;return e.map(x=>x*m)});
+  B=B.map((_,i)=>[0,1,2].map(j=>{let z=0,c=0;for(let u=Math.max(0,i-3);u<=Math.min(n-1,i+3);u++){z+=B[u][j];c++}return z/c}));
+  return{P,yaw,B,S,g,h,arm,sw,sh,R}}
 function traj(r){
-  const[x,w,h]=ctx($('traj')),cy=Math.cos(view.y),sy=Math.sin(view.y),cp=Math.cos(view.p),sp=Math.sin(view.p);
-  const pr=p=>{const a=p[0]*cy-p[1]*sy,b=p[0]*sy+p[1]*cy;return[a,p[2]*cp+b*sp]};
-  const A=r.p.map(pr),B=r.p.map((p,i)=>pr(p.map((c,k)=>c+.25*r.ax[i][k]))),all=A.concat(B);
-  /* échelle indépendante de l'angle de vue */
-  const c3=[0,1,2].map(k=>{const q=r.p.map(p=>p[k]);return(Math.max(...q)+Math.min(...q))/2}),cc=pr(c3),rad=Math.max(.2,...r.p.map(p=>Math.hypot(p[0]-c3[0],p[1]-c3[1],p[2]-c3[2])))+.2;
-  const s=Math.min(w,h)/2/rad*.95,X=a=>w/2+(a[0]-cc[0])*s,Y=a=>h/2-(a[1]-cc[1])*s;
-  x.lineCap='round';x.strokeStyle='#b9c1c9';x.lineWidth=1.5;for(let i=0;i<A.length;i+=3){x.beginPath();x.moveTo(X(A[i]),Y(A[i]));x.lineTo(X(B[i]),Y(B[i]));x.stroke()}
-  for(let i=1;i<A.length;i++){x.strokeStyle=ramp(r.v[i]/r.vmax);x.lineWidth=6;x.beginPath();x.moveTo(X(A[i-1]),Y(A[i-1]));x.lineTo(X(A[i]),Y(A[i]));x.stroke()}
-  x.fillStyle='#14213a';x.textAlign='center';x.fillText('départ',X(A[0]),Y(A[0])+20);
-  x.strokeStyle='#14213a';x.lineWidth=4;x.beginPath();x.moveTo(X(A[ti]),Y(A[ti]));x.lineTo(X(B[ti]),Y(B[ti]));x.stroke();x.beginPath();x.arc(X(A[ti]),Y(A[ti]),8,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
-  const u=[.1,.2,.5,1].filter(a=>a*s<w*.4).pop()||.1;x.strokeStyle='#14213a';x.lineWidth=2;x.beginPath();x.moveTo(12,h-12);x.lineTo(12+u*s,h-12);x.stroke();x.textAlign='left';x.fillText(fr(u*100)+' cm',12,h-18);
+  $('dir').value=r.dir||0;
+  const[x,w,h]=ctx($('traj')),cy=Math.cos(view.y),sy=Math.sin(view.y),cp=Math.cos(view.p),sp=Math.sin(view.p),b=body(r),i=ti,L=SPORTS[r.sport].L;
+  const pr=p=>{const a=p[0]*cy-p[1]*sy,d=p[0]*sy+p[1]*cy;return[a,p[2]*cp+d*sp]};
+  const pts=b.P.concat(L?b.P.map((p,j)=>{const a=b.R(r.ax[j]);return p.map((z,q)=>z+a[q]*(L+.1))}):[],[[0,0,0],[0,0,b.h]]),c3=[0,1,2].map(k=>{const q=pts.map(p=>p[k]);return(Math.max(...q)+Math.min(...q))/2}),cc=pr(c3),rad=Math.max(...pts.map(p=>Math.hypot(...p.map((z,k)=>z-c3[k]))))+.25;
+  const s=Math.min(w,h)/2/rad,X=p=>w/2+(pr(p)[0]-cc[0])*s,Y=p=>h/2-(pr(p)[1]-cc[1])*s;
+  const line=(q,col,lw)=>{x.strokeStyle=col;x.lineWidth=lw;x.lineJoin=x.lineCap='round';x.beginPath();q.forEach(p=>x.lineTo(X(p),Y(p)));x.stroke()};
+  const B=b.B[i],y=b.yaw[i],at=(f,l,z,yy)=>[B[0]+f*Math.cos(yy)-l*Math.sin(yy),B[1]+f*Math.sin(yy)+l*Math.cos(yy),B[2]+z],H2=b.h,lw=Math.max(5,.055*H2*s),C='#8491a8',gz=Math.min(0,B[2]);
+  /* sol et flèche vers l'adversaire */
+  for(let u=-1;u<=1;u+=.5){line([[-1,u,0],[1,u,0]],'#e0e6e2',1);line([[u,-1,0],[u,1,0]],'#e0e6e2',1)}
+  line([[.75,0,0],[1.15,0,0]],'#0d7a4f',3);line([[1.03,.07,0],[1.15,0,0],[1.03,-.07,0]],'#0d7a4f',3);
+  x.fillStyle='#0d7a4f';x.textAlign='center';x.fillText('avant',X([1.15,0,0]),Y([1.15,0,0])+16);
+  /* corps */
+  const hy=y*.45,foot=(f,l)=>{const p=at(f,l,0,0);p[2]=Math.max(0,B[2]);return p},hip=l=>at(0,l*.06*H2,.5*H2,hy),g=b.g,knee=(a,c)=>[(a[0]+c[0])/2+.05*H2,(a[1]+c[1])/2,(a[2]+c[2])/2];
+  for(const[l,f]of[[g,-.12],[-g,.12]]){const F=foot(f*H2,l*.11*H2),J=hip(l);line([J,knee(J,F),F,[F[0]+.09*H2,F[1],F[2]]],C,lw)}
+  const Sm=b.S(B,y),So=at(0,-g*b.sw,b.sh,y),neck=at(0,0,b.sh,y),pel=at(0,0,.5*H2,hy);
+  x.fillStyle=C;x.beginPath();[Sm,So,hip(-g),hip(g)].forEach(p=>x.lineTo(X(p),Y(p)));x.closePath();x.fill();line([Sm,So,hip(-g),hip(g),Sm],C,lw);line([pel,neck],C,lw);
+  const hd=at(.02,0,.93*H2,y*.3);line([neck,hd],C,lw);x.fillStyle=C;x.beginPath();x.arc(X(hd),Y(hd),.068*H2*s,0,7);x.fill();
+  line([So,at(.12*H2,-g*.17*H2,.66*H2,y),at(.25*H2,-g*.1*H2,.7*H2,y)],C,lw*.8);
+  /* trajet mesuré */
+  for(let j=1;j<b.P.length;j++)line([b.P[j-1],b.P[j]],ramp(r.v[j]/r.vmax),6);
+  x.fillStyle='#14213a';x.fillText('départ',X(b.P[0]),Y(b.P[0])+20);
+  /* bras actif : coude par construction géométrique */
+  const M=b.P[i],e=M.map((z,k)=>z-Sm[k]),D=Math.hypot(...e)||.01,hl=b.arm/2,bend=Math.sqrt(Math.max(0,hl*hl-D*D/4)),u=e.map(z=>z/D);
+  let dn=[-.3*Math.cos(y),g*.5,-1];const q=dn[0]*u[0]+dn[1]*u[1]+dn[2]*u[2];dn=dn.map((z,k)=>z-q*u[k]);const dl=Math.hypot(...dn)||1;
+  line([Sm,M.map((z,k)=>(z+Sm[k])/2+dn[k]/dl*bend),M],'#14213a',lw*.8);
+  /* raquette */
+  if(L){const a=b.R(r.ax[i]);let f=r.fx?b.R(r.fx[i]):[a[1],-a[0],0];const hr=r.sport==='Tennis'?.15:r.sport==='Badminton'?.12:.08,c=M.map((z,k)=>z+a[k]*L),ring=[];for(let t=0;t<=24;t++){const A=t/24*6.2832;ring.push(c.map((z,k)=>z+a[k]*hr*Math.cos(A)+f[k]*hr*.8*Math.sin(A)))}
+    line([M,M.map((z,k)=>z+a[k]*(L-hr))],'#14213a',3);line(ring,'#14213a',3)}
+  x.fillStyle='#14213a';x.beginPath();x.arc(X(M),Y(M),7,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
 }
 function draw(){if(!cur)return;$('cmpleg').hidden=!cmp;if(cmp)$('cmpleg').lastChild.textContent=nm(cmp);
   chart($('cv'),cur,r=>r.v,K,cmp);chart($('ca'),cur,r=>r.at,1,cmp);traj(cur);
   $('cur').textContent=`À ${fr(cur.t[ti],2)} s : ${fr(cur.v[ti]*K,1)} km/h, ${fr(cur.at[ti])} m/s². Glisse le doigt sur une courbe pour parcourir le geste.`}
+const side=()=>view={y:cur&&cur.main==='G'?Math.PI-.35:.35,p:.12};
+$('main').onchange=()=>{if(cur&&cur.main!==$('main').value){cur.main=$('main').value;side();save();draw()}};
+$('taille').onchange=()=>{if(cur){cur.taille=tl();save();draw()}};
+$('dir').oninput=()=>{if(cur){cur.dir=+$('dir').value;draw()}};$('dir').onchange=save;
 for(const id of['cv','ca']){const c=$(id),m=e=>{if(e.type==='pointermove'&&!e.buttons)return;stopPlay();const t=c._inv(e.clientX-c.getBoundingClientRect().left);ti=cur.t.reduce((b,x,i)=>Math.abs(x-t)<Math.abs(cur.t[b]-t)?i:b,0);draw()};c.onpointerdown=c.onpointermove=m}
 {let l=null;const c=$('traj');c.onpointerdown=e=>{l=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};c.onpointermove=e=>{if(!l)return;view.y+=(e.clientX-l[0])*.01;view.p=Math.max(0,Math.min(1.57,view.p+(e.clientY-l[1])*.01));l=[e.clientX,e.clientY];draw()};c.onpointerup=c.onpointercancel=()=>l=null}
-document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view={c:{y:0,p:0},d:{y:0,p:Math.PI/2},f:{y:Math.PI/2,p:0}}[b.dataset.v];draw()});
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view={c:{y:cur.main==='G'?Math.PI:0,p:0},d:{y:Math.PI/2,p:Math.PI/2},f:{y:-Math.PI/2,p:.05},b:{y:Math.PI/2,p:.05}}[b.dataset.v];draw()});
 function stopPlay(){cancelAnimationFrame(timer);timer=0;$('play').textContent='Rejouer au ralenti'}
 $('play').onclick=()=>{if(timer)return stopPlay();$('play').textContent='Arrêter';const a=performance.now();const f=n=>{const t=(n-a)/4000;ti=cur.t.findIndex(x=>x>=t);if(ti<0){ti=cur.im;stopPlay();draw();return}draw();timer=requestAnimationFrame(f)};timer=requestAnimationFrame(f)};
 addEventListener('resize',draw);
 $('demo').onclick=()=>{stopPlay();const s=Core.simulate();let done;const d=Core.detector((e,...a)=>{if(e==='stroke'&&!done)done=record(...a,true)});s.S.forEach(d.push);show();$('res').scrollIntoView({behavior:'smooth'})};
 $('clr').onclick=()=>{if(confirm('Effacer tous les gestes enregistrés ?')){H=[];if(cur&&!cur.sim)cur=null;cmp=null;save();show()}};
 $('csv').onclick=()=>{const q=s=>'"'+String(s).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"',n=(x,d=1)=>x.toFixed(d).replace('.',',');
-  const L=['Date;Nom;Sport;Geste;Vmax main (km/h);Vmax tête (km/h);Accélération max (m/s²);Freinage max (m/s²);Durée (s);Temps du max (s);Distance (m);Rotation max (°/s);Fiabilité'].concat(H.map(r=>[q(new Date(r.id).toLocaleString('fr-FR')),q(r.nom),q(r.sport),q(r.geste),n(r.vmax*K),SPORTS[r.sport].L?n(r.vtip*K):'',n(r.amax),n(-r.amin),n(r.dur,2),n(r.t[r.im],2),n(r.dist,2),n(r.rot,0),['faible','moyenne','bonne'][r.ql]].join(';')));
+  const L=['Date;Nom;Sport;Geste;Vmax main (km/h);Vmax tête (km/h);Accélération max (m/s²);Freinage max (m/s²);Durée (s);Temps du max (s);Distance (m);Rotation max (°/s);Fiabilité'].concat(H.map(r=>[q(new Date(r.id).toLocaleString('fr-FR')),q(r.nom),q(r.sport),q(r.geste),n(r.vmax*K),SPORTS[r.sport].L?n(r.vtip*K):'',n(r.amax),n(-r.amin),n(r.dur,2),n(r.t[r.im],2),n(r.dist,2),n(r.rot,0),bad(r)?'à refaire':['faible','moyenne','bonne'][r.ql]].join(';')));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv'}));a.download='vitesse-bras.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 
 /* ===== Mesure en direct ===== */
@@ -298,7 +352,7 @@ $('go').onclick=async()=>{
     if(e==='ready'){live('ready','Prêt','Fais ton geste, puis fige-toi');beep(880)}
     else if(e==='move')live('move','Mesure…','Fige-toi à la fin du geste');
     else if(e==='long')live('','Ne bouge plus','Geste trop long : immobile avant et après');
-    else{const r=record(...a);live('ready','Prêt','Geste suivant quand tu veux');if(r){$('lv').textContent=fr(r.vmax*K);$('lu').textContent='km/h';say(fr(r.vmax*K)+' kilomètres heure')}}
+    else{const r=record(...a);live('ready','Prêt','Geste suivant quand tu veux');if(r&&bad(r)){$('lv').textContent='?';$('lu').textContent='Mesure incohérente, recommence';say('Mesure à refaire')}else if(r){$('lv').textContent=fr(r.vmax*K);$('lu').textContent='km/h, main';say(fr(r.vmax*K)+' kilomètres heure')}}
   });
   let sign=0,up=null,n=0;
   ses.o=e=>{if(e.beta==null)return;const b=e.beta/57.2958,g=e.gamma/57.2958;up=[-Math.cos(b)*Math.sin(g),Math.sin(b),Math.cos(b)*Math.cos(g)]};
