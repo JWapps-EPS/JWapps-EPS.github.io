@@ -43,6 +43,8 @@ canvas{width:100%;display:block;touch-action:pan-y}#traj{touch-action:none;backg
 details{border-top:1px solid var(--line)}summary{padding:11px 0;font-weight:600;cursor:pointer}summary small{display:block;font-weight:400;color:var(--mut);font-size:14px}
 .h button.x{min-width:44px}
 section>.lab,.lab{margin:14px 0 6px;font-weight:600;font-size:15px}.seg{display:flex}.seg button{flex:1;border-radius:0;margin-left:-1px;padding:8px 4px}.seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}.seg button:last-child{border-radius:0 8px 8px 0}
+#ecarts{margin:16px 0 4px}#ecarts p{margin:0;padding:9px 0;border-top:1px solid var(--line)}#ecarts i,.b i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px}#ecarts b{font-weight:700}
+.b{display:grid;grid-template-columns:minmax(0,34%) minmax(0,1fr) auto;gap:8px;align-items:center;margin:5px 0}.b span{overflow-wrap:anywhere;font-size:15px;line-height:1.2}.b div{height:22px}.b u{display:block;height:22px;border-radius:0 4px 4px 0;min-width:2px}.b b{font-size:18px;min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
 .seg button:disabled{color:#98a2b3}button.go{margin-top:4px}#play{background:var(--ink);border-color:var(--ink);min-height:50px;font-size:17px;margin-top:10px}ul{margin:0;padding-left:20px}li{margin:4px 0}
 .pr{border:0;margin-top:2px}section>details:first-child{border-top:0}.leg.ovl{margin-top:8px;font-size:15px;color:var(--ink)}#msg:empty{display:none}
 .h.cur{background:#e9f1ec;margin:0 -8px;padding:8px}
@@ -95,11 +97,17 @@ section>.lab,.lab{margin:14px 0 6px;font-weight:600;font-size:15px}.seg{display:
   <div id="modl"><p class="lab">Haut niveau</p><div class="seg" id="mseg"><button data-m="">Aucun</button><button data-m="F">Femmes</button><button data-m="H">Hommes</button></div><p class="note" id="modv" hidden></p></div>
   <p class="lab" id="candl"></p>
   <div id="cands"></div>
-  <div id="tabc"></div>
+  <div id="cmpz" hidden>
+    <div id="ecarts"></div>
+    <div id="bars"></div>
+    <p class="lab">Vitesse pendant la frappe (km/h)</p>
+    <canvas id="cz" height="200"></canvas>
+    <p class="note" id="czn"></p>
+  </div>
   <details id="modd" hidden><summary>D'où viennent ces chiffres ?</summary><p class="note" id="modn"></p></details>
 </section>
 <section>
-  <details id="dcb"><summary>Courbes de vitesse et d'accélération</summary>
+  <details id="dcb"><summary>Courbes de ce geste</summary>
     <div class="leg"><span><i style="background:var(--acc)"></i>accélère</span><span><i style="background:var(--dec)"></i>ralentit</span></div>
     <p class="lab">Vitesse de la main (km/h)</p><canvas id="cv" height="200"></canvas>
     <p class="lab">Accélération (m/s²)</p><canvas id="ca" height="140"></canvas>
@@ -328,6 +336,44 @@ const REF={
 'Tennis de table/Revers':{H:{v:7.5},F:{v:5.9,tip:14.1,est:1},src:'Topspin revers. Main, hommes : 8 joueurs de l\'équipe nationale polonaise (Bańkosz et Winiarski, 2025). Raquette, femmes : 10 juniors filles de l\'élite polonaise (2018).',a:[[.35,.15,1],[.25,-.02,.9],[.2,-.08,.85]],b:[[.3,-.05,.95],[.45,.05,1.1],[.5,.25,1.25],[.45,.4,1.35]]},
 'Lancers/Javelot / vortex':{H:{v:20.9},F:{v:17.8,est:1},src:'Hommes : vainqueur des Mondiaux 1995, avec élan, vitesse du poignet par rapport au corps. Femmes : estimé d\'après la vitesse du javelot au lâcher, finale des Mondiaux 2011.',a:[[-.3,.45,1.45],[-.42,.45,1.48],[-.55,.42,1.5]],b:[[-.2,.36,1.62],[.2,.32,1.85],[.6,.1,1.4],[.45,-.25,.8]]}};
 REF['Tennis de table/Coup droit']={...REF['Tennis de table/Topspin'],src:'Topspin coup droit. '+REF['Tennis de table/Topspin'].src};
+/* la frappe : du creux de vitesse qui la précède jusqu'au maximum */
+function frappe(r){
+  let i=r.im;while(i>0&&!(r.v[i]<=r.v[i-1]&&r.v[i]<r.vmax*.6))i--;
+  let d=0;for(let j=i+1;j<=r.im;j++)d+=Core.len(r.p[j].map((z,q)=>z-r.p[j-1][q]));
+  const z=r.p.slice(i).map(q=>q[2]);
+  return{i,elan:d,t:r.t[r.im]-r.t[i],haut:Math.max(...z)-Math.min(...z)}}
+function comparer(A){
+  $('cmpz').hidden=!A.length;if(!A.length)return;
+  const all=[{...cur,col:'#14213a'},...A].map(r=>({...r,f:frappe(r)})),tip=SPORTS[cur.sport].L,c=all[0],nom=r=>r.nom||'Sans nom',
+  /* deux gestes du même joueur : on ajoute l'heure pour les distinguer */
+  lab=r=>nom(r)+(!r.mod&&all.filter(o=>nom(o)===nom(r)).length>1?' '+new Date(r.id).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''),
+  el=(t,x,k)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(k)e.className=k;return e},dot=r=>{const i=el('i');i.style.background=r.col;return i};
+  all.forEach(r=>r.lab=lab(r));
+  /* phrases d'écart : sous 10 %, l'écart est du même ordre que l'erreur de mesure */
+  $('ecarts').replaceChildren(...all.slice(1).map(r=>{const P=el('p'),l=[],q=(a,b,plus,moins)=>{const e=a/b-1;if(Math.abs(e)>=.1)l.push([Math.abs(e),(e>0?'+':'−')+fr(Math.abs(e)*100)+' % '+(e>0?plus:moins)])};
+    q(r.vmax,c.vmax,'de vitesse de main','de vitesse de main');
+    if(r.mod){if(r.vtip&&tip)q(r.vtip,c.vtip,'de vitesse de raquette','de vitesse de raquette')}
+    else{q(r.f.elan,c.f.elan,'d\'élan','d\'élan');q(r.amax,c.amax,'d\'accélération','d\'accélération');q(r.f.haut,c.f.haut,'de hauteur','de hauteur')}
+    l.sort((a,b)=>b[0]-a[0]);P.append(dot(r),el('b',r.lab),l.length?' : '+l.slice(0,3).map(x=>x[1]).join(', '):' : presque identique (moins de 10 % d\'écart)');return P}));
+  const M=[['Vitesse de la main (km/h)',r=>r.vmax*K,0,1],...(tip?[['Vitesse de la raquette (km/h)',r=>r.vtip*K,0,1]]:[]),['Accélération maximum (m/s²)',r=>r.amax,0],['Longueur de l\'élan (cm)',r=>r.f.elan*100,0],['Amplitude en hauteur (cm)',r=>r.f.haut*100,0],['Durée de l\'accélération (s)',r=>r.f.t,2]];
+  $('bars').replaceChildren(...M.flatMap(([t,g,d,ref])=>{const l=all.filter(r=>(ref||!r.mod)&&g(r)>0);if(l.length<2)return[];const mx=Math.max(...l.map(g));
+    return[el('p',t,'lab'),...l.map(r=>{const B=el('div',null,'b'),n=el('span',r.lab),w=el('div'),u=el('u');u.style.width=g(r)/mx*100+'%';u.style.background=r.col;w.append(u);B.append(n,w,el('b',(r.est&&t.includes('main')?'≈ ':'')+fr(g(r),d)));return B})]}));
+  $('czn').textContent=A.length?'En gris : '+c.lab+'. 0 = instant le plus rapide.':''}
+/* une courbe par joueur, même échelle, avec le geste affiché en gris derrière */
+function zoom(A){
+  const c=$('cz');if(!A.length||!c.clientWidth)return;
+  const all=[{...cur,col:'#14213a'},...A],rh=118,mt=26,mb=6,L=34;c.dataset.h=all.length*rh+22;
+  const[x,w]=ctx(c),hi=Math.max(...all.map(r=>r.vmax))*K*1.08,a=-Math.min(.6,Math.max(.25,...all.map(r=>frappe(r).t))*1.1),b=.35,X=t=>L+(t-a)/(b-a)*(w-L-6),stp=nice(hi)*2;
+  const nomc=r=>r.nom||'Sans nom';
+  all.forEach((r,n)=>{const y0=n*rh,Y=v=>y0+mt+(1-v*K/hi)*(rh-mt-mb);
+    x.font='12px system-ui';x.textAlign='right';for(let v=0;v<=hi;v+=stp){x.strokeStyle=v?'#e1e6e3':'#8d97a8';x.lineWidth=1;x.beginPath();x.moveTo(L,Y(v/K));x.lineTo(w-6,Y(v/K));x.stroke();x.fillStyle='#56617a';x.fillText(fr(v),L-5,Y(v/K)+4)}
+    const path=(q,fill)=>{const k=q.t.map((t,i)=>[t-q.t[q.im],q.v[i]]).filter(z=>z[0]>=a-.02&&z[0]<=b+.02);x.beginPath();k.forEach(z=>x.lineTo(X(Math.max(a,Math.min(b,z[0]))),Y(z[1])));if(fill){x.lineTo(X(Math.min(b,k[k.length-1][0])),Y(0));x.lineTo(X(Math.max(a,k[0][0])),Y(0));x.closePath();x.fill()}else x.stroke()};
+    if(n){x.fillStyle='#c3cad3';path(all[0],true)}
+    x.strokeStyle=r.col;x.lineWidth=3.5;x.lineJoin='round';x.setLineDash(r.mod?[8,6]:[]);path(r);x.setLineDash([]);
+    x.fillStyle=r.col;x.textAlign='left';x.font='bold 15px system-ui';x.fillText(nomc(r)+(r.mod?' (modèle)':''),L,y0+17);
+    x.textAlign='right';x.font='bold 17px system-ui';x.fillText((r.est?'≈ ':'')+fr(r.vmax*K),w-6,y0+18);
+    const t=cur.t[ti]-cur.t[cur.im];if(t>=a&&t<=b){x.strokeStyle='#14213a';x.lineWidth=1;x.beginPath();x.moveTo(X(t),y0+mt);x.lineTo(X(t),y0+rh-mb);x.stroke()}});
+  x.font='12px system-ui';x.fillStyle='#56617a';x.textAlign='center';for(let t=Math.ceil(a/.2)*.2;t<=b;t+=.2)x.fillText((t>.01?'+':'')+fr(Math.abs(t)<.01?0:t,1)+' s',X(t),all.length*rh+14)}
 function modele(c){
   const R0=REF[c.sport+'/'+c.geste],Z=R0&&R0[mod];if(!Z)return null;const R={...R0,...Z};
   const g=c.main==='G'?1:-1,k=(c.taille||165)/165,cr=(P,n=40)=>{const o=[];for(let i=0;i<P.length-1;i++)for(let j=0;j<n;j++){const u=j/n,a=P[Math.max(0,i-1)],b=P[i],d=P[i+1],e=P[Math.min(P.length-1,i+2)];o.push([0,1,2].map(q=>.5*(2*b[q]+(d[q]-a[q])*u+(2*a[q]-5*b[q]+4*d[q]-e[q])*u*u+(3*b[q]-a[q]-3*d[q]+e[q])*u*u*u)))}o.push(P[P.length-1]);return o};
@@ -356,11 +402,8 @@ function sup(){
   const y=$('cands').scrollTop;
   $('cands').replaceChildren(...l.map(r=>{const L=document.createElement('label'),c=document.createElement('input'),s=document.createElement('span'),b=document.createElement('b');L.className='ck';c.type='checkbox';c.checked=ov.includes(r);c.disabled=!c.checked&&ov.length>=4;
     c.onchange=()=>{ov=c.checked?[...ov,r]:ov.filter(o=>o!==r);sup();draw()};s.textContent=(r.nom||'Sans nom')+', '+quand(r);b.textContent=fr(r.vmax*K)+' km/h';L.append(c,s,b);return L}));$('cands').scrollTop=y;
-  const A=autres(),tip=SPORTS[cur.sport].L;$('tabc').replaceChildren();
-  if(A.length){const T=document.createElement('table'),row=(c,k)=>{const q=document.createElement('tr');c.forEach(z=>{const d=document.createElement(k);if(z instanceof Node)d.append(z);else d.textContent=z;q.append(d)});T.append(q)};
-    row(['km/h','Main',...(tip?['Raquette']:[])],'th');
-    [{...cur,col:'#14213a'},...A].forEach((r,i)=>{const n=document.createElement('span'),c=document.createElement('i');c.style.background=r.col;n.append(c,(r.nom||'Sans nom'));row([n,(r.est?'≈ ':'')+fr(r.vmax*K),...(tip?[r.vtip?fr(r.vtip*K):'']:[])],'td')});
-    $('tabc').append(T)}
+  const A=autres();
+  comparer(A);
   const m=A.find(r=>r.mod);$('modd').hidden=!m;if(m)$('modn').textContent=m.src+(m.est?' Le signe ≈ indique une vitesse de main estimée, car non mesurée chez les femmes.':'')+' Ce sont surtout des moyennes. Le tracé en pointillés est un modèle dessiné d\'après la technique, pas la trajectoire enregistrée d\'un champion.';
   document.querySelectorAll('.ovl').forEach(z=>z.replaceChildren(...(A.length?[{...cur,col:'#14213a'},...A]:[]).map(r=>{const q=document.createElement('span'),c=document.createElement('i');c.style.background=r.col;q.append(c,(r.nom||'Sans nom')+(r.mod?'':' '+fr(r.vmax*K)));return q})))}
 function ctx(c){const w=c.clientWidth,h=+c.getAttribute('height'),d=window.devicePixelRatio||1;if(c.width!==Math.round(w*d)||c.dataset.d!=d){c.dataset.h??=h;c.width=Math.round(w*d);c.dataset.d=d}
@@ -431,7 +474,7 @@ function traj(r){
   x.fillStyle='#14213a';x.beginPath();x.arc(X(M),Y(M),7,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
 }
 function draw(){if(!cur)return;const A=autres();
-  chart($('cv'),cur,r=>r.v,K,A);chart($('ca'),cur,r=>r.at,1,A);traj(cur);
+  chart($('cv'),cur,r=>r.v,K,[]);chart($('ca'),cur,r=>r.at,1,[]);zoom(A);traj(cur);
   $('cur').textContent=`À ${fr(cur.t[ti],2)} s : ${fr(cur.v[ti]*K,1)} km/h, ${fr(cur.at[ti])} m/s²`}
 const side=()=>view={y:cur&&cur.main==='G'?Math.PI-.35:.35,p:.12};
 const prof=()=>{if(J[qui]){J[qui]={main:$('main').value,taille:tl(),sexe:$('sexe').value};saveJ()}resume();if(cur&&!cur.sim&&(cur.nom||'')===qui||cur&&cur.sim){const c=cur.main!==$('main').value;cur.main=$('main').value;cur.taille=tl();cur.sexe=$('sexe').value;if(mod&&sx(cur))mod=sx(cur);if(c)side();save();sup();draw()}liste()};
