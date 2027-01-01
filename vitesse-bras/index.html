@@ -107,7 +107,7 @@ section>.lab,.lab{margin:14px 0 6px;font-weight:600;font-size:15px}.seg{display:
   <div id="cmpz" hidden>
     <div id="ecarts"></div>
     <div id="bars"></div>
-    <p class="lab">Vitesse pendant la frappe (km/h)</p>
+    <p class="lab" id="czl">Vitesse pendant la frappe (km/h)</p>
     <canvas id="cz" height="200"></canvas>
     <p class="note" id="czn"></p>
   </div>
@@ -337,14 +337,14 @@ function liste(){
       d.append(b,v,x);D.append(d)});return D}).filter(Boolean))}
 
 /* ===== Repères de haut niveau =====
-   Vitesses : moyennes publiées (m/s). Tracés : dessinés d'après la technique, faute de trajectoires publiées. */
+   Vitesses publiées (m/s), uniquement celles qui ont été mesurées. Aucune trajectoire publiée : donc aucun tracé. */
 const REF={
-'Tennis/Coup droit':{H:{v:11,tip:33.1},src:'Hommes : 6 professionnels ATP (Landlinger et al., 2010), vitesse horizontale pour la raquette. Femmes : aucune mesure trouvée.',a:[[.35,.15,1],[.0,.45,1.3],[-.35,.55,1.15],[-.5,.5,.9]],b:[[-.15,.62,.8],[.35,.55,.95],[.65,.2,1.25],[.3,-.25,1.5]]},
-'Tennis/Service':{H:{v:10.8,tip:50},F:{v:9.3,tip:43,est:1},src:'Raquette : 8 professionnelles WTA et valeur de référence chez les hommes (Elliott et al., 2013). Main, hommes : 8 joueurs expérimentés (congrès ISB 2007).',a:[[.35,.1,1.1],[.1,.3,.75],[-.35,.35,1.15],[-.25,.42,1.5]],b:[[-.15,.38,1.5],[.25,.3,1.9],[.6,.1,1.35],[.4,-.3,.75]]},
-'Badminton/Smash':{H:{v:14.2,tip:63.3},F:{v:11.4,tip:51,est:1},src:'Raquette : 26 internationaux et 26 internationales (Towler et King, 2023). Main, hommes : 18 joueurs, du niveau régional à international (King et al., 2020).',a:[[.3,.2,1.2],[-.05,.35,1.35],[-.3,.35,1.5]],b:[[-.05,.36,1.65],[.25,.3,1.9],[.55,.12,1.5],[.45,-.15,.95]]},
-'Tennis de table/Topspin':{H:{v:5.5,tip:18.6},F:{v:4.3,tip:14.7,est:1},src:'Main, hommes : 8 joueurs de l\'équipe nationale polonaise (Bańkosz et Winiarski, 2025). Raquette : 18 joueurs, prise classique (2020), et 10 juniors filles de l\'élite polonaise (2018).',a:[[.35,.2,1],[.1,.45,.85],[-.1,.52,.75]],b:[[.12,.52,.85],[.35,.45,1.05],[.45,.2,1.3],[.35,.02,1.45]]},
-'Tennis de table/Revers':{H:{v:7.5},F:{v:5.9,tip:14.1,est:1},src:'Topspin revers. Main, hommes : 8 joueurs de l\'équipe nationale polonaise (Bańkosz et Winiarski, 2025). Raquette, femmes : 10 juniors filles de l\'élite polonaise (2018).',a:[[.35,.15,1],[.25,-.02,.9],[.2,-.08,.85]],b:[[.3,-.05,.95],[.45,.05,1.1],[.5,.25,1.25],[.45,.4,1.35]]},
-'Lancers/Javelot / vortex':{H:{v:20.9},F:{v:17.8,est:1},src:'Hommes : vainqueur des Mondiaux 1995, avec élan, vitesse du poignet par rapport au corps. Femmes : estimé d\'après la vitesse du javelot au lâcher, finale des Mondiaux 2011.',a:[[-.3,.45,1.45],[-.42,.45,1.48],[-.55,.42,1.5]],b:[[-.2,.36,1.62],[.2,.32,1.85],[.6,.1,1.4],[.45,-.25,.8]]}};
+'Tennis/Coup droit':{H:{v:11,tip:33.1},src:'Hommes : 6 professionnels ATP (Landlinger et al., 2010), vitesse horizontale pour la raquette. Femmes : aucune mesure trouvée.'},
+'Tennis/Service':{H:{v:10.8,tip:50},F:{tip:43},src:'Raquette : 8 professionnelles WTA et valeur de référence chez les hommes (Elliott et al., 2013). Main, hommes : 8 joueurs expérimentés (congrès ISB 2007).'},
+'Badminton/Smash':{H:{v:14.2,tip:63.3},F:{tip:51},src:'Raquette : 26 internationaux et 26 internationales (Towler et King, 2023). Main, hommes : 18 joueurs, du niveau régional à international (King et al., 2020).'},
+'Tennis de table/Topspin':{H:{v:5.5,tip:18.6},F:{tip:14.7},src:'Main, hommes : 8 joueurs de l\'équipe nationale polonaise (Bańkosz et Winiarski, 2025). Raquette : 18 joueurs, prise classique (2020), et 10 juniors filles de l\'élite polonaise (2018).'},
+'Tennis de table/Revers':{H:{v:7.5},F:{tip:14.1},src:'Topspin revers. Main, hommes : 8 joueurs de l\'équipe nationale polonaise (Bańkosz et Winiarski, 2025). Raquette, femmes : 10 juniors filles de l\'élite polonaise (2018).'},
+'Lancers/Javelot / vortex':{H:{v:20.9},src:'Hommes : vainqueur des Mondiaux 1995, avec élan, vitesse du poignet par rapport au corps. Femmes : aucune mesure trouvée.'}};
 REF['Tennis de table/Coup droit']={...REF['Tennis de table/Topspin'],src:'Topspin coup droit. '+REF['Tennis de table/Topspin'].src};
 /* la frappe : du creux de vitesse qui la précède jusqu'au maximum */
 function frappe(r){
@@ -352,22 +352,22 @@ function frappe(r){
   let d=0;for(let j=i+1;j<=r.im;j++)d+=Core.len(r.p[j].map((z,q)=>z-r.p[j-1][q]));
   const z=r.p.slice(i).map(q=>q[2]);
   return{i,elan:d,t:r.t[r.im]-r.t[i],haut:Math.max(...z)-Math.min(...z)}}
-function comparer(A){
-  $('cmpz').hidden=!A.length;if(!A.length)return;
-  const all=[{...cur,col:'#14213a'},...A].map(r=>({...r,f:frappe(r)})),tip=SPORTS[cur.sport].L,c=all[0],nom=N,
+function comparer(A,m){
+  $('cmpz').hidden=!A.length&&!m;$('czl').hidden=$('cz').hidden=$('czn').hidden=!A.length;if(!A.length&&!m)return;
+  const all=[{...cur,col:'#14213a'},...A,...(m?[m]:[])].map(r=>({...r,f:r.mod?null:frappe(r)})),tip=SPORTS[cur.sport].L,c=all[0],nom=N,
   /* deux gestes du même joueur : on ajoute l'heure pour les distinguer */
   lab=r=>nom(r)+(!r.mod&&all.filter(o=>nom(o)===nom(r)).length>1?' '+new Date(r.id).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''),
   el=(t,x,k)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(k)e.className=k;return e},dot=r=>{const i=el('i');i.style.background=r.col;return i};
   all.forEach(r=>r.lab=lab(r));
   /* phrases d'écart : sous 10 %, l'écart est du même ordre que l'erreur de mesure */
   $('ecarts').replaceChildren(...all.slice(1).map(r=>{const P=el('p'),l=[],q=(a,b,plus,moins)=>{const e=a/b-1;if(Math.abs(e)>=.1)l.push([Math.abs(e),(e>0?'+':'−')+fr(Math.abs(e)*100)+' % '+(e>0?plus:moins)])};
-    q(r.vmax,c.vmax,'de vitesse de main','de vitesse de main');
+    if(r.vmax)q(r.vmax,c.vmax,'de vitesse de main','de vitesse de main');
     if(r.mod){if(r.vtip&&tip)q(r.vtip,c.vtip,'de vitesse de raquette','de vitesse de raquette')}
     else{q(r.f.elan,c.f.elan,'d\'élan','d\'élan');q(r.amax,c.amax,'d\'accélération','d\'accélération');q(r.f.haut,c.f.haut,'de hauteur','de hauteur')}
     l.sort((a,b)=>b[0]-a[0]);P.append(dot(r),el('b',r.lab),l.length?' : '+l.slice(0,3).map(x=>x[1]).join(', '):' : presque identique (moins de 10 % d\'écart)');return P}));
   const M=[['Vitesse de la main (km/h)',r=>r.vmax*K,0,1],...(tip?[['Vitesse de la raquette (km/h)',r=>r.vtip*K,0,1]]:[]),['Accélération maximum (m/s²)',r=>r.amax,0],['Longueur de l\'élan (cm)',r=>r.f.elan*100,0],['Amplitude en hauteur (cm)',r=>r.f.haut*100,0],['Durée de l\'accélération (s)',r=>r.f.t,2]];
   $('bars').replaceChildren(...M.flatMap(([t,g,d,ref])=>{const l=all.filter(r=>(ref||!r.mod)&&g(r)>0);if(l.length<2)return[];const mx=Math.max(...l.map(g));
-    return[el('p',t,'lab'),...l.map(r=>{const B=el('div',null,'b'),n=el('span',r.lab),w=el('div'),u=el('u');u.style.width=g(r)/mx*100+'%';u.style.background=r.col;w.append(u);B.append(n,w,el('b',(r.est&&t.includes('main')?'≈ ':'')+fr(g(r),d)));return B})]}));
+    return[el('p',t,'lab'),...l.map(r=>{const B=el('div',null,'b'),n=el('span',r.lab),w=el('div'),u=el('u');u.style.width=g(r)/mx*100+'%';u.style.background=r.col;w.append(u);B.append(n,w,el('b',fr(g(r),d)));return B})]}));
   $('czn').textContent=A.length?'En gris : '+c.lab+'. 0 = instant le plus rapide.':''}
 /* une courbe par joueur, même échelle, avec le geste affiché en gris derrière */
 function zoom(A){
@@ -379,27 +379,15 @@ function zoom(A){
     x.font='12px system-ui';x.textAlign='right';for(let v=0;v<=hi;v+=stp){x.strokeStyle=v?'#e1e6e3':'#8d97a8';x.lineWidth=1;x.beginPath();x.moveTo(L,Y(v/K));x.lineTo(w-6,Y(v/K));x.stroke();x.fillStyle='#56617a';x.fillText(fr(v),L-5,Y(v/K)+4)}
     const path=(q,fill)=>{const k=q.t.map((t,i)=>[t-q.t[q.im],q.v[i]]).filter(z=>z[0]>=a-.02&&z[0]<=b+.02);x.beginPath();k.forEach(z=>x.lineTo(X(Math.max(a,Math.min(b,z[0]))),Y(z[1])));if(fill){x.lineTo(X(Math.min(b,k[k.length-1][0])),Y(0));x.lineTo(X(Math.max(a,k[0][0])),Y(0));x.closePath();x.fill()}else x.stroke()};
     if(n){x.fillStyle='#c3cad3';path(all[0],true)}
-    x.strokeStyle=r.col;x.lineWidth=3.5;x.lineJoin='round';x.setLineDash(r.mod?[8,6]:[]);path(r);x.setLineDash([]);
-    x.fillStyle=r.col;x.textAlign='left';x.font='bold 15px system-ui';x.fillText(nomc(r)+(r.mod?' (modèle)':''),L,y0+17);
-    x.textAlign='right';x.font='bold 17px system-ui';x.fillText((r.est?'≈ ':'')+fr(r.vmax*K),w-6,y0+18);
+    x.strokeStyle=r.col;x.lineWidth=3.5;x.lineJoin='round';path(r);
+    x.fillStyle=r.col;x.textAlign='left';x.font='bold 15px system-ui';x.fillText(nomc(r),L,y0+17);
+    x.textAlign='right';x.font='bold 17px system-ui';x.fillText(fr(r.vmax*K),w-6,y0+18);
     const t=cur.t[ti]-cur.t[cur.im];if(t>=a&&t<=b){x.strokeStyle='#14213a';x.lineWidth=1;x.beginPath();x.moveTo(X(t),y0+mt);x.lineTo(X(t),y0+rh-mb);x.stroke()}});
   x.font='12px system-ui';x.fillStyle='#56617a';x.textAlign='center';for(let t=Math.ceil(a/.2)*.2;t<=b;t+=.2)x.fillText((t>.01?'+':'')+fr(Math.abs(t)<.01?0:t,1)+' s',X(t),all.length*rh+14)}
-function modele(c){
-  const R0=REF[c.sport+'/'+c.geste],Z=R0&&R0[mod];if(!Z)return null;const R={...R0,...Z};
-  const g=c.main==='G'?1:-1,k=(c.taille||165)/165,cr=(P,n=40)=>{const o=[];for(let i=0;i<P.length-1;i++)for(let j=0;j<n;j++){const u=j/n,a=P[Math.max(0,i-1)],b=P[i],d=P[i+1],e=P[Math.min(P.length-1,i+2)];o.push([0,1,2].map(q=>.5*(2*b[q]+(d[q]-a[q])*u+(2*a[q]-5*b[q]+4*d[q]-e[q])*u*u+(3*b[q]-a[q]-3*d[q]+e[q])*u*u*u)))}o.push(P[P.length-1]);return o};
-  const all=cr(R.a.concat(R.b)),cut=(R.a.length-1)*40,len=P=>{const s=[0];for(let i=1;i<P.length;i++)s.push(s[i-1]+Core.len(P[i].map((z,q)=>(z-P[i-1][q])*k)));return s};
-  const A=all.slice(0,cut+1),B=all.slice(cut),sa=len(A),sb=len(B),La=sa[sa.length-1],Lb=sb[sb.length-1],sc=sb[40*2];
-  /* frappe : vitesse maximale exactement à la valeur publiée, au point de contact */
-  const at=(P,S,x)=>{let i=1;while(i<S.length-1&&S[i]<x)i++;const u=Math.max(0,Math.min(1,(x-S[i-1])/(S[i]-S[i-1]||1)));return P[i].map((z,q)=>((P[i-1][q]+(z-P[i-1][q])*u)*k)*(q===1?g:1))};
-  const mj=u=>u*u*u*(10-15*u+6*u*u),mv=u=>30*u*u*(1-u)*(1-u),t=[],v=[],p=[],Ta=.65,T1=1.875*2*sc/R.v,T2=1.875*2*(Lb-sc)/R.v,push=(a,b,c)=>{t.push(a);v.push(b);p.push(c)};
-  for(let i=0;i<32;i++){const u=i/32;push(u*Ta,mv(u)*La/Ta,at(A,sa,mj(u)*La))}
-  for(let i=0;i<24;i++){const u=i/48;push(Ta+u*T1,mv(u)*2*sc/T1,at(B,sb,mj(u)*2*sc))}
-  const im=t.length;for(let i=24;i<=48;i++){const u=i/48;push(Ta+T1/2+(u-.5)*T2,mv(u)*2*(Lb-sc)/T2,at(B,sb,sc+(mj(u)-.5)*2*(Lb-sc)))}
-  const w=p[im+1].map((z,q)=>z-p[im-1][q]),h=-Math.atan2(w[1],w[0]),co=Math.cos(h),si=Math.sin(h);
-  return{mod:1,sport:c.sport,geste:c.geste,main:c.main,taille:c.taille,nom:mod==='F'?'Femmes haut niveau':'Hommes haut niveau',est:R.est,t,v,p:p.map(z=>[z[0]*co-z[1]*si,z[0]*si+z[1]*co,z[2]]),at:v.map((_,i)=>{const a=Math.max(0,i-1),b=Math.min(v.length-1,i+1);return(v[b]-v[a])/(t[b]-t[a]||1)}),im,vmax:R.v,vtip:R.tip||0,dur:t[t.length-1],src:R.src}}
+function repere(c){const R=REF[c.sport+'/'+c.geste],Z=R&&R[mod];return Z?{mod:1,nom:mod==='F'?'Femmes haut niveau':'Hommes haut niveau',vmax:Z.v||0,vtip:Z.tip||0,src:R.src,col:CM}:null}
 const COL=['#7b2fa3','#00807a','#c2257a','#8a5a00'],CM='#b07d00';
 /* autres gestes, ramenés à la même main et à la même taille pour être comparables */
-const autres=()=>{const l=ov.map((r,i)=>({...r,col:COL[i],main:cur.main,taille:cur.taille,...((r.main||'D')!==(cur.main||'D')?{dir:-(r.dir||0),p:r.p.map(z=>[z[0],-z[1],z[2]])}:{})}));const m=mod&&modele(cur);if(m)l.push({...m,col:CM});return l};
+const autres=()=>{const l=ov.map((r,i)=>({...r,col:COL[i],main:cur.main,taille:cur.taille,...((r.main||'D')!==(cur.main||'D')?{dir:-(r.dir||0),p:r.p.map(z=>[z[0],-z[1],z[2]])}:{})}));return l};
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mod=b.dataset.m;sup();draw()});
 $('dcb').ontoggle=()=>draw();
 function sup(){
@@ -413,8 +401,8 @@ function sup(){
   $('cands').replaceChildren(...l.map(r=>{const L=document.createElement('label'),c=document.createElement('input'),s=document.createElement('span'),b=document.createElement('b');L.className='ck';c.type='checkbox';c.checked=ov.includes(r);c.disabled=!c.checked&&ov.length>=4;
     c.onchange=()=>{ov=c.checked?[...ov,r]:ov.filter(o=>o!==r);sup();draw()};s.textContent=(r.nom||'Sans nom')+', '+quand(r);b.textContent=fr(r.vmax*K)+' km/h';L.append(c,s,b);return L}));$('cands').scrollTop=y;
   const A=autres();
-  comparer(A);
-  const m=A.find(r=>r.mod);$('modd').hidden=!m;if(m)$('modn').textContent=m.src+(m.est?' Le signe ≈ indique une vitesse de main estimée, car non mesurée chez les femmes.':'')+' Ce sont surtout des moyennes. Le tracé en pointillés est un modèle dessiné d\'après la technique, pas la trajectoire enregistrée d\'un champion.';
+  const m=mod?repere(cur):null;comparer(A,m);
+  $('modd').hidden=!m;if(m)$('modn').textContent=m.src+' Ce sont surtout des moyennes.';
   document.querySelectorAll('.ovl').forEach(z=>z.replaceChildren(...(A.length?[{...cur,col:'#14213a'},...A]:[]).map(r=>{const q=document.createElement('span'),c=document.createElement('i');c.style.background=r.col;q.append(c,N(r)+(r.mod?'':' '+fr(r.vmax*K)));return q})))}
 function ctx(c){const w=c.clientWidth,h=+c.getAttribute('height'),d=window.devicePixelRatio||1;if(c.width!==Math.round(w*d)||c.dataset.d!=d){c.dataset.h??=h;c.width=Math.round(w*d);c.dataset.d=d}
   const hh=+c.dataset.h;const H2=Math.round(hh*d);if(c.height!==H2){c.height=H2;c.style.height=hh+'px'}const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,hh);x.font='12px system-ui';return[x,w,hh]}
@@ -432,7 +420,7 @@ function chart(c,r,Y,k,O){
   const y=Y(r);for(let i=1;i<y.length;i++){const col=(r.at[i]+r.at[i-1])>=0?'#cf4a0c':'#1a66c2',a=X(r.t[i-1]),b=X(r.t[i]);
     x.fillStyle=col+'26';x.beginPath();x.moveTo(a,YY(0));x.lineTo(a,YY(y[i-1]*k));x.lineTo(b,YY(y[i]*k));x.lineTo(b,YY(0));x.fill();
     x.strokeStyle=col;x.lineWidth=3;x.lineCap='round';x.beginPath();x.moveTo(a,YY(y[i-1]*k));x.lineTo(b,YY(y[i]*k));x.stroke()}
-  for(const o of O){x.strokeStyle=o.col;x.lineWidth=2.5;x.setLineDash(o.mod?[7,5]:[]);x.beginPath();Y(o).forEach((v,i)=>x.lineTo(X(o.t[i]+of(o)),YY(v*k)));x.stroke();x.setLineDash([])}
+  for(const o of O){x.strokeStyle=o.col;x.lineWidth=2.5;x.beginPath();Y(o).forEach((v,i)=>x.lineTo(X(o.t[i]+of(o)),YY(v*k)));x.stroke();x.setLineDash([])}
   x.strokeStyle='#14213a';x.lineWidth=1.5;x.beginPath();x.moveTo(X(r.t[ti]),mt);x.lineTo(X(r.t[ti]),h-mb);x.stroke();x.fillStyle='#14213a';x.beginPath();x.arc(X(r.t[ti]),YY(y[ti]*k),5,0,7);x.fill();
 }
 const RAMP=[[156,196,234],[91,111,192],[138,47,124],[207,46,46]];
@@ -470,7 +458,7 @@ function traj(r){
   line([So,at(.12*H2,-g*.17*H2,.66*H2,y),at(.25*H2,-g*.1*H2,.7*H2,y)],C,lw*.8);
   /* trajet mesuré */
   for(let j=1;j<b.P.length;j++)line([b.P[j-1],b.P[j]],O.length?'#14213a':ramp(r.v[j]/r.vmax),O.length?5:6);
-  for(const o of O){x.setLineDash(o.mod?[9,7]:[]);line(o.P,o.col,3.5);x.setLineDash([]);
+  for(const o of O){line(o.P,o.col,3.5);
     const tt=r.t[i]-r.t[r.im]+o.t[o.im],j=o.t.reduce((a,z,q)=>Math.abs(z-tt)<Math.abs(o.t[a]-tt)?q:a,0);x.fillStyle=o.col;x.beginPath();x.arc(X(o.P[j]),Y(o.P[j]),7,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=2;x.stroke()}
   x.fillStyle='#14213a';{const Z=b.P[b.P.length-1],dot2=(p,c,t,dy)=>{x.fillStyle=c;x.beginPath();x.arc(X(p),Y(p),6,0,7);x.fill();x.font='bold 14px system-ui';x.strokeStyle='#f7f9f7';x.lineWidth=4;x.strokeText(t,X(p),Y(p)+dy);x.fillText(t,X(p),Y(p)+dy);x.font='12px system-ui'},k=b.P[0][2]>Z[2];
     dot2(b.P[0],'#0d7a4f','départ',k?-12:22);dot2(Z,'#a51d1d','fin',k?22:-12)}
