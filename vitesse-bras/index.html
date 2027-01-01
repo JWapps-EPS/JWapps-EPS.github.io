@@ -96,7 +96,7 @@ canvas{width:100%;display:block;touch-action:pan-y}#traj{touch-action:none;backg
 
 <section id="hist" hidden>
   <h2>Gestes enregistrés</h2><div id="list"></div>
-  <div class="row"><button id="csv">Exporter en CSV</button><button id="clr">Tout effacer</button></div>
+  <div class="row"><button id="csv">Exporter en CSV</button><button id="diag">Diagnostic du dernier geste</button><button id="clr">Tout effacer</button></div>
   <p class="note">Gardés sur ce téléphone uniquement (80 derniers).</p>
 </section>
 </main>
@@ -117,7 +117,7 @@ const mean=(A,k)=>mul(A.reduce((s,x)=>add(s,x[k]),[0,0,0]),1/A.length);
 function solve3(M,b){const d=(a,b,c)=>dot(a,cross(b,c)),C=i=>[M[0][i],M[1][i],M[2][i]],D=d(C(0),C(1),C(2));return[d(b,C(1),C(2))/D,d(C(0),b,C(2))/D,d(C(0),C(1),b)/D]}
 
 /* L'ordre des axes du gyroscope change selon les navigateurs : on teste les deux */
-const MAPS=[r=>[r[1],r[2],r[0]],r=>[r[0],r[1],r[2]]];
+const MAPS=[r=>[r[1],r[2],r[0]],r=>[r[0],r[1],r[2]],r=>[-r[1],-r[2],-r[0]],r=>[-r[0],-r[1],-r[2]]];
 
 /* S : échantillons {t(s), f:[x,y,z] m/s², r:[alpha,beta,gamma] rad/s} ; i0..i1 = geste, immobile avant et après */
 function solve(S,i0,i1,map,L){
@@ -131,6 +131,8 @@ function solve(S,i0,i1,map,L){
   const e=between(rot(q[n-1],mean(post,'f')),[0,0,1]),tilt=len(e);
   q=q.map((x,i)=>qm(rv(mul(e,t[i]/t[n-1])),x));
   /* saturation de l'accéléromètre : axe bloqué à sa valeur limite */
+  /* écart entre la verticale calculée et celle donnée par le système (s.u), en radians */
+  let gap=0,gn=0;G.forEach((x,i)=>{if(x.u){const c=[q[i][0],-q[i][1],-q[i][2],-q[i][3]];gap+=Math.acos(Math.max(-1,Math.min(1,dot(rot(c,[0,0,1]),x.u))));gn++}});gap=gn>n*.6?gap/gn:null;
   const clip=f.map(()=>[0,0,0]);let sat=0;
   for(let k=0;k<3;k++){const A=f.map(x=>Math.abs(x[k])),M=Math.max(...A),near=A.filter(x=>x>M*.997).length;
     const lev=[39.2,78.45,156.9].some(l=>Math.abs(M-l)<l*.012);
@@ -153,7 +155,7 @@ function solve(S,i0,i1,map,L){
     const calm=(x,y,d)=>{if(x<=0&&d<0)x=0;let b=-1,m=1e9;for(let i=0;i<n;i++)if(t[i]>=x&&t[i]<=y){const z=sm(wl,i,2)+sm(al2,i,2)/4+Math.abs(t[i]-t[pk])*.4;if(z<m){m=z;b=i}}return b};
     if(t[pk]>1.3){const i=calm(t[pk]-1.3,t[pk]-.3,-1);if(i>=0)A=i}
     if(t[n-1]-t[pk]>.9){const i=calm(t[pk]+.2,t[pk]+.9,1);if(i>=0)B=i}}
-  const cut=y=>y.slice(A,B+1),T0=t[A];return fin(cut(t).map(x=>x-T0),cut(a),cut(q),cut(w),L,{tilt,sat,lever,cut:A>0||B<n-1});
+  const cut=y=>y.slice(A,B+1),T0=t[A];return fin(cut(t).map(x=>x-T0),cut(a),cut(q),cut(w),L,{tilt,sat,lever,gap,cut:A>0||B<n-1});
 }
 function fin(t,a,q,w,L,o){
   const n=t.length;
@@ -164,9 +166,16 @@ function fin(t,a,q,w,L,o){
   return{t,a,v,p,ax,fx:q.map(x=>rot(x,[1,0,0])),vt,w,...o,drift:len(ve)};
 }
 function analyse(S,i0,i1,L,votes){
-  const R=[0,1].map(m=>solve(S,i0,i1,m,L));
-  votes[0]+=R[0].tilt;votes[1]+=R[1].tilt;
-  const r=R[votes[0]<=votes[1]?0:1],n=r.t.length,sp=r.v.map(len),st=r.vt.map(len);
+  /* sens de l'accéléromètre : opposé selon les téléphones. On le déduit, à chaque geste, des instants calmes
+     avant et après, comparés à la verticale du système */
+  let d=0,c0=0;const ok=x=>x.u&&Math.abs(len(x.f)-9.8)<1&&len(x.r)<1.2;
+  S.forEach((x,i)=>{if((i<=i0||i>=i1)&&ok(x)){d+=dot(x.f,x.u)/len(x.f);c0++}});
+  const sg=c0>4&&Math.abs(d/c0)>.5?Math.sign(d):S[0].sg||1;
+  S=S.map(x=>({...x,f:mul(x.f,sg)}));
+  let R=[0,1,2,3].map(m=>solve(S,i0,i1,m,L)),r;
+  if(R[0].gap!==null)r=R.reduce((a,b)=>b.gap+b.tilt*.3<a.gap+a.tilt*.3?b:a);
+  else{votes[0]+=R[0].tilt;votes[1]+=R[1].tilt;r=R[votes[0]<=votes[1]?0:1]}
+  const n=r.t.length,sp=r.v.map(len),st=r.vt.map(len);
   const im=sp.indexOf(Math.max(...sp)),vm=sp[im];
   const s3=sp.map((x,i)=>(sp[Math.max(0,i-1)]+2*x+sp[Math.min(n-1,i+1)])/4);
   const at=s3.map((_,i)=>{const a=Math.max(0,i-1),b=Math.min(n-1,i+1);return(s3[b]-s3[a])/(r.t[b]-r.t[a]||1)});
@@ -177,8 +186,8 @@ function analyse(S,i0,i1,L,votes){
   let dist=0;for(let i=1;i<n;i++)dist+=len(add(r.p[i],r.p[i-1],-1));
   const ws=r.w.map(len),wm=Math.max(...ws);
   const rel=r.drift/(vm||1),td=r.tilt*57.3;
-  const ql=(rel<.25&&td<12&&!r.sat)?2:(rel<.7&&td<30)?1:0;
-  return{t:r.t.map(x=>+x.toFixed(4)),v:sp.map(x=>+x.toFixed(3)),at:at.map(x=>+x.toFixed(1)),p:r.p.map(tr),ax:r.ax.map(tr),fx:r.fx.map(tr),im,cut:r.cut,vmax:vm,vtip:Math.max(...st),amax:Math.max(...at),amin:Math.min(...at),gmax:Math.max(...r.a.map(len))/9.81,rot:wm*57.3,rotsat:wm>34.4,mn,dist,dur:r.t[n-1],sat:r.sat,ql};
+  const gp=(r.gap||0)*57.3,ql=(rel<.25&&td<12&&gp<15&&!r.sat)?2:(rel<.7&&td<30&&gp<35)?1:0;
+  return{t:r.t.map(x=>+x.toFixed(4)),v:sp.map(x=>+x.toFixed(3)),at:at.map(x=>+x.toFixed(1)),p:r.p.map(tr),ax:r.ax.map(tr),fx:r.fx.map(tr),im,cut:r.cut,dbg:{sg,map:R.indexOf(r),gap:R.map(x=>x.gap===null?null:Math.round(x.gap*57.3)),tilt:R.map(x=>Math.round(x.tilt*57.3)),c0},vmax:vm,vtip:Math.max(...st),amax:Math.max(...at),amin:Math.min(...at),gmax:Math.max(...r.a.map(len))/9.81,rot:wm*57.3,rotsat:wm>34.4,mn,dist,dur:r.t[n-1],sat:r.sat,ql};
 }
 /* Détection automatique : immobile → geste → immobile */
 function detector(on,need=.5){
@@ -196,15 +205,15 @@ function detector(on,need=.5){
   }};
 }
 /* Geste simulé, de vitesse connue : sert d'exemple et de test */
-function simulate({hz=60,limit=1e9,amp=3.2,dur=.4,arm=.62,map=0,noise=.05,slide=.35,wob=0}={}){
+function simulate({hz=60,limit=1e9,amp=3.2,dur=.4,arm=.62,map=0,noise=.05,slide=.35,wob=0,sg=1,up=true,rise=.55,face=.35}={}){
   const mj=x=>x<=0?0:x>=1?1:x*x*x*(10-15*x+6*x*x),T0=.8,T1=T0+.7+dur,T=T1+.9+(wob?3.2:0),W=t=>wob&&t>T1?wob*mj((t-T1)/.3)*mj((T1+3.2-t)/.3):0;
   const th=t=>-1.3*mj((t-T0)/.65)+(1.3*0+amp)*mj((t-T0-.62)/dur),tw=t=>-.5*mj((t-T0)/.6)+1.3*mj((t-T0-.66)/dur);
-  const ax=unit([.25,-.15,1]),qi=rv([.35,.15,2.9]);
+  const ax=unit([0,-rise,1]),qi=rv([face,.15,2.9]);
   const Q=t=>qm(rv(mul(ax,th(t))),qm(qi,rv([0,tw(t),0]))),P=t=>add(rot(rv(mul(ax,th(t))),[.1,-arm,-.1]),[slide*mj((t-T0-.5)/.6),0,.1*mj((t-T0-.5)/.6)]);
   const P0=P,Q0=Q;const PW=t=>add(P0(t),mul([Math.sin(7*t),Math.cos(5*t),Math.sin(6*t+1)],.09*W(t))),QW=t=>qm(Q0(t),rv(mul([Math.sin(6*t),Math.sin(5*t+2),Math.cos(7*t)],.35*W(t))));const h=1e-3,S=[];let tv=0;const R=()=>(Math.random()-.5)*2*noise;
   for(let t=0;t<T;t+=1/hz){const a=mul(add(add(PW(t+h),PW(t-h)),PW(t),-2),1/h/h),q=QW(t),c=[q[0],-q[1],-q[2],-q[3]];
     const d=qm(c,QW(t+h)),w=mul([d[1],d[2],d[3]],2/h*(d[0]<0?-1:1));
-    S.push({t,f:rot(c,add(a,[0,0,9.81])).map(x=>Math.max(-limit,Math.min(limit,x+R()))),r:(map?w:[w[2],w[0],w[1]]).map(x=>x+R()*.2)})}
+    S.push({t,z:PW(t)[2],az:rot(q,[0,1,0])[2],u:up?rot(c,[0,0,1]):undefined,f:rot(c,add(a,[0,0,9.81])).map(x=>sg*Math.max(-limit,Math.min(limit,x+R()))),r:(map?w:[w[2],w[0],w[1]]).map(x=>x+R()*.2)})}
   for(let t=0;t<T;t+=h)tv=Math.max(tv,len(add(PW(t+h),PW(t-h),-1))/2/h);
   return{S,vmax:tv};
 }
@@ -300,7 +309,8 @@ function traj(r){
   line([So,at(.12*H2,-g*.17*H2,.66*H2,y),at(.25*H2,-g*.1*H2,.7*H2,y)],C,lw*.8);
   /* trajet mesuré */
   for(let j=1;j<b.P.length;j++)line([b.P[j-1],b.P[j]],ramp(r.v[j]/r.vmax),6);
-  x.fillStyle='#14213a';x.fillText('départ',X(b.P[0]),Y(b.P[0])+20);
+  x.fillStyle='#14213a';{const Z=b.P[b.P.length-1],dot2=(p,c,t,dy)=>{x.fillStyle=c;x.beginPath();x.arc(X(p),Y(p),6,0,7);x.fill();x.font='bold 14px system-ui';x.strokeStyle='#f7f9f7';x.lineWidth=4;x.strokeText(t,X(p),Y(p)+dy);x.fillText(t,X(p),Y(p)+dy);x.font='12px system-ui'},k=b.P[0][2]>Z[2];
+    dot2(b.P[0],'#0d7a4f','départ',k?-12:22);dot2(Z,'#a51d1d','fin',k?22:-12)}
   /* bras actif : coude par construction géométrique */
   const M=b.P[i],e=M.map((z,k)=>z-Sm[k]),D=Math.hypot(...e)||.01,hl=b.arm/2,bend=Math.sqrt(Math.max(0,hl*hl-D*D/4)),u=e.map(z=>z/D);
   let dn=[-.3*Math.cos(y),g*.5,-1];const q=dn[0]*u[0]+dn[1]*u[1]+dn[2]*u[2];dn=dn.map((z,k)=>z-q*u[k]);const dl=Math.hypot(...dn)||1;
@@ -330,7 +340,11 @@ $('csv').onclick=()=>{const q=s=>'"'+String(s).replace(/^[=+\-@]/,"'$&").replace
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv'}));a.download='vitesse-bras.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 
 /* ===== Mesure en direct ===== */
-let ses=null,ac=null;
+let ses=null,ac=null,raw=null;
+$('diag').onclick=async()=>{if(!raw){$('diag').textContent='Fais d\'abord une mesure';return}
+  const k=x=>x.map(z=>+z.toFixed(3)),j=JSON.stringify({v:4,ua:navigator.userAgent,geste:$('geste').value,i0:raw.i0,i1:raw.i1,dbg:raw.r,S:raw.S.map(x=>[+(x.t-raw.S[0].t).toFixed(4),...k(x.f),...k(x.r),...(x.u?k(x.u):[])])}),f=new File([j],'diagnostic-vitesse-bras.txt',{type:'text/plain'});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()};
 const beep=(f,d=.12,at=0)=>{try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.35,t);g.gain.setValueAtTime(.35,t+d-.02);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}};
 const audio=()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
 const SON={tic:(t=0)=>beep(660,.09,t),go:(t=0)=>beep(1320,.5,t),fin:(t=0)=>{beep(440,.18,t);beep(330,.3,t+.24)},non:()=>beep(200,.5)};
@@ -365,7 +379,7 @@ $('go').onclick=async()=>{
     else if(e==='ready'){live('ready',2,'VAS-Y !','Fais ton geste, puis fige-toi');SON.go()}
     else if(e==='move')live('move',2,'Fige-toi','dès que ton geste est fini');
     else if(e==='long'){SON.non();live('bad',3,'À refaire','Je n\'ai pas vu la fin : fige-toi bien après ton geste');pause(now+3.5)}
-    else{const r=record(...a);
+    else{raw={S:a[0],i0:a[1],i1:a[2]};const r=record(...a);raw.r=r&&r.dbg;
       if(!r){SON.non();live('bad',3,'À refaire','Geste trop petit ou parti avant le bip long');pause(now+3);return}
       SON.fin();try{navigator.vibrate([150,80,150])}catch(e){}
       if(bad(r))live('bad',3,'À refaire','Mesure incohérente : fige-toi bien après ton geste');
@@ -373,17 +387,14 @@ $('go').onclick=async()=>{
       pause(now+5)}
   },1.3)};
   let now=0;live('',0,'En position','Prépare-toi à faire ton geste');
-  let sign=0,up=null,n=0;
-  ses.o=e=>{if(e.beta==null)return;const b=e.beta/57.2958,g=e.gamma/57.2958;up=[-Math.cos(b)*Math.sin(g),Math.sin(b),Math.cos(b)*Math.cos(g)]};
+  let up=null,n=0,oc=0;
+  ses.o=e=>{if(e.beta==null)return;const b=e.beta/57.2958,g=e.gamma/57.2958;oc++;up=[-Math.cos(b)*Math.sin(g),Math.sin(b),Math.cos(b)*Math.cos(g)]};
   ses.m=e=>{const a=e.accelerationIncludingGravity,r=e.rotationRate;if(!a||a.x==null||!r||r.alpha==null)return;n++;
     const f=[a.x,a.y,a.z];
-    /* iOS et Android ont des signes opposés : on tranche avec l'orientation, une fois, à l'arrêt */
-    if(!sign&&up&&Math.abs(Core.len(f)-9.8)<.8){const d=Core.dot(f,up);if(Math.abs(d)>6)sign=d>0?1:-1}
-    if(!sign&&n>90)sign=/iPhone|iPad|Macintosh/.test(navigator.userAgent)?-1:1;
-    if(!sign)return;
+    const sg=/iPhone|iPad|Macintosh/.test(navigator.userAgent)?-1:1;
     now=e.timeStamp/1000;
     if(!det){if(!wait)wait=now+2;if(now<wait)return;if(ses.again){ses.again=0;return place(now)}arm()}
-    det.push({t:now,f:f.map(x=>x*sign),r:[r.alpha,r.beta,r.gamma].map(x=>x/57.2958)})};
+    det.push({t:now,sg,u:up&&oc>5?up:undefined,f,r:[r.alpha,r.beta,r.gamma].map(x=>x/57.2958)})};
   addEventListener('deviceorientation',ses.o);addEventListener('devicemotion',ses.m);
   try{ses.w=await navigator.wakeLock.request('screen')}catch(e){}
   ses&&(ses.k=setTimeout(()=>{if(!n){end();fail(why(denied))}},2000));
