@@ -89,7 +89,7 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);margin:8px -16px 0}nav a{co
   <p id="msg" class="note" role="status"></p>
   <p class="note err" id="plein" hidden></p>
   <details><summary>Aide</summary>
-    <ul><li>Tiens le téléphone comme un manche, le haut vers la tête de raquette.</li><li>Au début, <strong>vise</strong> devant toi avec le haut du téléphone : ça donne la direction du terrain.</li><li><strong>3 bips courts</strong> : ne bouge plus.</li><li><strong>Bip long</strong> : fais ton geste, puis fige-toi.</li><li><strong>2 bips graves</strong> : terminé.</li><li>Dragonne au poignet, ne lâche jamais le téléphone.</li><li>Pour un lancer, mime le geste sans lâcher.</li></ul>
+    <ul><li>Tiens le téléphone dans le sens que tu veux. Il ne doit juste pas bouger dans ta main.</li><li><strong>3 bips courts</strong> : ne bouge plus.</li><li><strong>Bip long</strong> : fais ton geste, puis fige-toi.</li><li><strong>2 bips graves</strong> : terminé.</li><li>Dragonne au poignet, ne lâche jamais le téléphone.</li><li>Pour un lancer, mime le geste sans lâcher.</li></ul>
     <div class="row"><button id="sons">Écouter les bips</button><button id="demo">Voir un exemple</button></div>
   </details>
 </section>
@@ -98,7 +98,7 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);margin:8px -16px 0}nav a{co
 <section>
   <button id="tous">← Tous les résultats</button>
   <h2 id="titre"></h2>
-  <div class="hero"><div><small>Main</small><b id="vmax"></b><small>km/h</small></div><div id="tipbox"><small>Tête de raquette</small><b id="vtip"></b><small>km/h (estimé)</small></div></div>
+  <div class="hero"><div><small>Vitesse maximum de la main</small><b id="vmax"></b><small>km/h</small></div></div>
   <p class="note" id="qual"></p>
   <canvas id="traj" height="400"></canvas>
   <p class="note" style="text-align:center;margin:6px 0 0">Tourne avec le doigt</p>
@@ -107,7 +107,7 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);margin:8px -16px 0}nav a{co
 </section>
 <section id="supsec">
   <h2 id="suph"></h2>
-  <div id="modl"><p class="lab">Haut niveau</p><div class="seg" id="mseg"><button data-m="">Aucun</button><button data-m="F">Femmes</button><button data-m="H">Hommes</button></div><p class="note" id="modv" hidden></p></div>
+  <div id="modl"><p class="lab">Haut niveau</p><div class="seg" id="mseg"><button data-m="">Aucun</button><button data-m="H">Hommes</button></div><p class="note" id="modv" hidden></p></div>
   <p class="lab" id="candl"></p>
   <div id="cands"></div>
   <div id="cmpz" hidden>
@@ -234,7 +234,7 @@ function analyse(S,i0,i1,L,votes,fwd){
   let mn=null;{let j=im;while(j>0&&!(s3[j]<=s3[j-1]&&s3[j]<vm*.75))j--;if(j>2&&Math.max(...s3.slice(0,j))>s3[j]+.3)mn={v:sp[j],i:j}}
   /* repère : x = direction de la main au moment du maximum */
   /* ou, si la cible a été visée, direction réelle de la cible */
-  const cal=fwd!=null&&S[i0].q,h=cal?fwd:Math.atan2(r.v[im][1],r.v[im][0]),c=Math.cos(-h),s=Math.sin(-h),tr=x=>[x[0]*c-x[1]*s,x[0]*s+x[1]*c,x[2]].map(z=>+z.toFixed(3));
+  const cal=fwd!=null&&S[i0].q,ca=r.t.findIndex(z=>z>=r.t[im]-.08),cb=(r.t.findIndex(z=>z>r.t[im]+.08)+n+1)%(n+1)-1,pa=r.p[Math.max(0,ca)],pb=r.p[cb<im?n-1:cb],h=cal?fwd:Math.atan2(pb[1]-pa[1],pb[0]-pa[0]),c=Math.cos(-h),s=Math.sin(-h),tr=x=>[x[0]*c-x[1]*s,x[0]*s+x[1]*c,x[2]].map(z=>+z.toFixed(3));
   let dist=0;for(let i=1;i<n;i++)dist+=len(add(r.p[i],r.p[i-1],-1));
   const ws=r.w.map(len),wm=Math.max(...ws);
   const rel=r.drift/(vm||1),td=r.tilt*57.3;
@@ -316,7 +316,7 @@ function pageJ(){
     J[n]=j;fin(neuf?n+' est inscrit'+(j.sexe==='F'?'e':'')+'.':'Fiche de '+n+' enregistrée.')};
   const ok=el('button','Enregistrer','go');ok.type='submit';const bas=el('div',null,'row');bas.append(bt('Annuler',()=>{ed=null;pageJ()}));
   if(!neuf)bas.append(Object.assign(bt('Supprimer ce joueur',()=>{const q=H.filter(r=>r.nom===ed).length;if(!confirm('Supprimer '+ed+(q?' et ses '+q+' geste'+(q>1?'s':''):'')+' ?'))return;const n=ed;delete J[n];H=H.filter(r=>r.nom!==n);ov=ov.filter(r=>r.nom!==n);if(cur&&cur.nom===n)cur=null;if(qui===n)qui='';save();fin(n+' est supprimé.')}),{style:'color:#a51d1d'}));
-  F.append(el('h2',neuf?'Nouveau joueur':'Fiche de '+ed),champ('Nom',N),champ('Sexe',seg('sexe',[['F','Fille'],['H','Garçon']])),champ('Main qui tient la raquette',seg('main',[['D','Droite'],['G','Gauche']])),champ('Taille (cm)',T),E,ok,bas);
+  F.append(el('h2',neuf?'Nouveau joueur':'Fiche de '+ed),champ('Nom',N),champ('Sexe',seg('sexe',[['F','Fille'],['H','Garçon']])),champ('Main utilisée',seg('main',[['D','Droite'],['G','Gauche']])),champ('Taille (cm)',T),E,ok,bas);
   V.replaceChildren(F);if(neuf)N.focus({preventScroll:true})}
 $('sport').innerHTML=Object.keys(SPORTS).map(s=>`<option>${s}</option>`).join('');
 const fillG=()=>$('geste').innerHTML=SPORTS[$('sport').value].g.map(s=>`<option>${s}</option>`).join('');fillG();$('sport').onchange=fillG;
@@ -336,11 +336,10 @@ const nm=r=>[r.nom,r.geste].filter(Boolean).join(', ');
 function show(){
   page();
   if(cur){const r=cur;
-    $('titre').textContent=(r.nom?r.nom+' : ':'')+r.geste.toLowerCase();$('vmax').textContent=fr(r.vmax*K);$('vtip').textContent=fr(r.vtip*K);$('tipbox').hidden=!SPORTS[r.sport].L;
-    const rows=[['Accélération maximum',fr(r.amax)+' m/s²'],['Freinage maximum',fr(-r.amin)+' m/s²'],['Vitesse mini avant la frappe',r.mn?fr(r.mn.v*K,1)+' km/h':'pas de creux'],['Maximum atteint après',fr(r.t[r.im],2)+' s'],['Durée du geste',fr(r.dur,2)+' s'],['Distance parcourue par la main',fr(r.dist,1)+' m'],['Rotation maximum',fr(r.rot)+' °/s'],['Fiabilité',bad(r)?'à refaire':['faible','moyenne','bonne'][r.ql]+(r.sat?' (pic reconstitué)':'')]];
+    $('titre').textContent=(r.nom?r.nom+' : ':'')+r.geste.toLowerCase();$('vmax').textContent=fr(r.vmax*K);const rows=[['Accélération maximum',fr(r.amax)+' m/s²'],['Freinage maximum',fr(-r.amin)+' m/s²'],['Vitesse mini avant la frappe',r.mn?fr(r.mn.v*K,1)+' km/h':'pas de creux'],['Maximum atteint après',fr(r.t[r.im],2)+' s'],['Durée du geste',fr(r.dur,2)+' s'],['Distance parcourue par la main',fr(r.dist,1)+' m'],['Rotation maximum',fr(r.rot)+' °/s'],['Fiabilité',bad(r)?'à refaire':['faible','moyenne','bonne'][r.ql]+(r.sat?' (pic reconstitué)':'')]];
     $('mes').innerHTML=rows.map(x=>`<dt>${x[0]}</dt><dd>${x[1]}</dd>`).join('');
     $('qual').className=bad(r)?'note err':'note';$('qual').textContent=bad(r)?'À refaire : fige-toi bien avant et après le geste.':r.rotsat?'Geste très rapide : vitesse sans doute sous-estimée.':['Mesure peu fiable : fige-toi bien avant et après.','',''][r.ql];
-    if(mod&&sx(r))mod=sx(r);sup();draw()}
+    sup();draw()}
   liste()}
 const quand=r=>new Date(r.id).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),coup=r=>r.sport+', '+r.geste,same=(a,b)=>a.sport===b.sport&&a.geste===b.geste;
 let fj='*',fc='*',ouv=null;
@@ -383,13 +382,13 @@ $('sup1').onclick=()=>{if(!cur||!confirm('Supprimer ce geste de '+(cur.nom||'« 
 /* ===== Repères de haut niveau =====
    Vitesses publiées (m/s), uniquement celles qui ont été mesurées. Aucune trajectoire publiée : donc aucun tracé. */
 const REF={
-'Tennis/Coup droit':{H:{v:11,tip:33.1},src:'Hommes : 6 professionnels ATP (Landlinger et al., 2010), vitesse horizontale pour la raquette. Femmes : aucune mesure trouvée.'},
-'Tennis/Service':{H:{v:10.8,tip:50},F:{tip:43},src:'Raquette : 8 professionnelles WTA et valeur de référence chez les hommes (Elliott et al., 2013). Main, hommes : 8 joueurs expérimentés (congrès ISB 2007).'},
-'Badminton/Smash':{H:{v:14.2,tip:63.3},F:{tip:51},src:'Raquette : 26 internationaux et 26 internationales (Towler et King, 2023). Main, hommes : 18 joueurs, du niveau régional à international (King et al., 2020).'},
-'Tennis de table/Topspin':{H:{v:5.5,tip:18.6},F:{tip:14.7},src:'Main, hommes : 8 joueurs de l\'équipe nationale polonaise (Bańkosz et Winiarski, 2025). Raquette : 18 joueurs, prise classique (2020), et 10 juniors filles de l\'élite polonaise (2018).'},
-'Tennis de table/Revers':{H:{v:7.5},F:{tip:14.1},src:'Topspin revers. Main, hommes : 8 joueurs de l\'équipe nationale polonaise (Bańkosz et Winiarski, 2025). Raquette, femmes : 10 juniors filles de l\'élite polonaise (2018).'},
-'Lancers/Javelot / vortex':{H:{v:20.9},src:'Hommes : vainqueur des Mondiaux 1995, avec élan, vitesse du poignet par rapport au corps. Femmes : aucune mesure trouvée.'}};
-REF['Tennis de table/Coup droit']={...REF['Tennis de table/Topspin'],src:'Topspin coup droit. '+REF['Tennis de table/Topspin'].src};
+'Tennis/Coup droit':{H:{v:11},src:'Vitesse du poignet : 6 joueurs professionnels ATP (Landlinger et al., 2010).'},
+'Tennis/Service':{H:{v:10.8},src:'Vitesse du poignet : 8 joueurs expérimentés, service à plat (congrès ISB 2007).'},
+'Badminton/Smash':{H:{v:14.2},src:'Vitesse du poignet : 18 joueurs, du niveau régional à international (King et al., 2020).'},
+'Tennis de table/Topspin':{H:{v:5.5},src:'Vitesse du poignet : topspin, 8 joueurs de l\'équipe nationale polonaise (Bańkosz et Winiarski, 2025).'},
+'Tennis de table/Revers':{H:{v:7.5},src:'Vitesse du poignet : topspin revers, 8 joueurs de l\'équipe nationale polonaise (Bańkosz et Winiarski, 2025).'},
+'Lancers/Javelot / vortex':{H:{v:20.9},src:'Vitesse du poignet : vainqueur des Mondiaux 1995, avec élan, vitesse du poignet par rapport au corps.'}};
+REF['Tennis de table/Coup droit']={...REF['Tennis de table/Topspin'],src:REF['Tennis de table/Topspin'].src};
 /* la frappe : du creux de vitesse qui la précède jusqu'au maximum */
 function frappe(r){
   let i=r.im;while(i>0&&!(r.v[i]<=r.v[i-1]&&r.v[i]<r.vmax*.6))i--;
@@ -398,7 +397,7 @@ function frappe(r){
   return{i,elan:d,t:r.t[r.im]-r.t[i],haut:Math.max(...z)-Math.min(...z)}}
 function comparer(A,m){
   $('cmpz').hidden=!A.length&&!m;$('czl').hidden=$('cz').hidden=$('czn').hidden=!A.length;if(!A.length&&!m)return;
-  const all=[{...cur,col:'#14213a'},...A,...(m?[m]:[])].map(r=>({...r,f:r.mod?null:frappe(r)})),tip=SPORTS[cur.sport].L,c=all[0],nom=N,
+  const all=[{...cur,col:'#14213a'},...A,...(m?[m]:[])].map(r=>({...r,f:r.mod?null:frappe(r)})),c=all[0],nom=N,
   /* deux gestes du même joueur : on ajoute l'heure pour les distinguer */
   lab=r=>nom(r)+(!r.mod&&all.filter(o=>nom(o)===nom(r)).length>1?' '+new Date(r.id).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''),
   el=(t,x,k)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(k)e.className=k;return e},dot=r=>{const i=el('i');i.style.background=r.col;return i};
@@ -406,10 +405,9 @@ function comparer(A,m){
   /* phrases d'écart : sous 10 %, l'écart est du même ordre que l'erreur de mesure */
   $('ecarts').replaceChildren(...all.slice(1).map(r=>{const P=el('p'),l=[],q=(a,b,plus,moins)=>{const e=a/b-1;if(Math.abs(e)>=.1)l.push([Math.abs(e),(e>0?'+':'−')+fr(Math.abs(e)*100)+' % '+(e>0?plus:moins)])};
     if(r.vmax)q(r.vmax,c.vmax,'de vitesse de main','de vitesse de main');
-    if(r.mod){if(r.vtip&&tip)q(r.vtip,c.vtip,'de vitesse de raquette','de vitesse de raquette')}
-    else{q(r.f.elan,c.f.elan,'d\'élan','d\'élan');q(r.amax,c.amax,'d\'accélération','d\'accélération');q(r.f.haut,c.f.haut,'de hauteur','de hauteur')}
+    if(!r.mod){q(r.f.elan,c.f.elan,'d\'élan','d\'élan');q(r.amax,c.amax,'d\'accélération','d\'accélération');q(r.f.haut,c.f.haut,'de hauteur','de hauteur')}
     l.sort((a,b)=>b[0]-a[0]);P.append(dot(r),el('b',r.lab),l.length?' : '+l.slice(0,3).map(x=>x[1]).join(', '):' : presque identique (moins de 10 % d\'écart)');return P}));
-  const M=[['Vitesse de la main (km/h)',r=>r.vmax*K,0,1],...(tip?[['Vitesse de la raquette (km/h)',r=>r.vtip*K,0,1]]:[]),['Accélération maximum (m/s²)',r=>r.amax,0],['Longueur de l\'élan (cm)',r=>r.f.elan*100,0],['Amplitude en hauteur (cm)',r=>r.f.haut*100,0],['Durée de l\'accélération (s)',r=>r.f.t,2]];
+  const M=[['Vitesse de la main (km/h)',r=>r.vmax*K,0,1],['Accélération maximum (m/s²)',r=>r.amax,0],['Longueur de l\'élan (cm)',r=>r.f.elan*100,0],['Amplitude en hauteur (cm)',r=>r.f.haut*100,0],['Durée de l\'accélération (s)',r=>r.f.t,2]];
   $('bars').replaceChildren(...M.flatMap(([t,g,d,ref])=>{const l=all.filter(r=>(ref||!r.mod)&&g(r)>0);if(l.length<2)return[];const mx=Math.max(...l.map(g));
     return[el('p',t,'lab'),...l.map(r=>{const B=el('div',null,'b'),n=el('span',r.lab),w=el('div'),u=el('u');u.style.width=g(r)/mx*100+'%';u.style.background=r.col;w.append(u);B.append(n,w,el('b',fr(g(r),d)));return B})]}));
   $('czn').textContent=A.length?'En gris : '+c.lab+'. 0 = instant le plus rapide.':''}
@@ -432,7 +430,7 @@ function repere(c){const R=REF[c.sport+'/'+c.geste],Z=R&&R[mod];return Z?{mod:1,
 const COL=['#7b2fa3','#00807a','#c2257a','#8a5a00'],CM='#b07d00';
 /* autres gestes, ramenés à la même main et à la même taille pour être comparables */
 const autres=()=>{
-  const cap=r=>{const a=r.p[Math.max(0,r.im-1)],b=r.p[Math.min(r.p.length-1,r.im+1)];return Math.atan2(b[1]-a[1],b[0]-a[0])},tourne=(r,a)=>{const c=Math.cos(a),s=Math.sin(a),R=z=>[z[0]*c-z[1]*s,z[0]*s+z[1]*c,z[2]];return{...r,p:r.p.map(R),ax:r.ax.map(R),fx:r.fx&&r.fx.map(R)}};
+  const cap=r=>{const T=r.t[r.im],k=r.t.findIndex(z=>z>T+.08),a=r.p[r.t.findIndex(z=>z>=T-.08)],b=r.p[k<0?r.p.length-1:k-1];return Math.atan2(b[1]-a[1],b[0]-a[0])},tourne=(r,a)=>{const c=Math.cos(a),s=Math.sin(a),R=z=>[z[0]*c-z[1]*s,z[0]*s+z[1]*c,z[2]];return{...r,p:r.p.map(R),ax:r.ax.map(R),fx:r.fx&&r.fx.map(R)}};
   /* un geste d'avant la visée n'a pas de direction connue : on l'aligne sur l'autre */
   const l=ov.map(r=>!!r.cal===!!cur.cal?r:tourne(r,(cur.cal?cap(cur)*((r.main||'D')!==(cur.main||'D')?-1:1):0)-cap(r))).map((r,i)=>({...r,col:COL[i],main:cur.main,taille:cur.taille,...((r.main||'D')!==(cur.main||'D')?{dir:-(r.dir||0),p:r.p.map(z=>[z[0],-z[1],z[2]])}:{})}));return l};
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mod=b.dataset.m;sup();draw()});
@@ -442,7 +440,7 @@ function sup(){
   ov=ov.filter(r=>l.includes(r));
   const nl=cur.geste+' ('+cur.sport.toLowerCase()+')';$('suph').textContent='Comparer : '+nl;
   const eff=R&&R[mod]?mod:'';document.querySelectorAll('[data-m]').forEach(b=>{b.className=b.dataset.m===eff?'on':'';b.setAttribute('aria-pressed',b.dataset.m===eff);b.disabled=b.dataset.m!==''&&!(R&&R[b.dataset.m])});
-  $('modv').hidden=!!(R&&R.F&&R.H);$('modv').textContent=R?'Pas de mesure trouvée chez les femmes pour ce coup.':'Pas de mesure trouvée pour ce coup.';
+  $('modl').hidden=!R;$('modv').hidden=false;$('modv').textContent='Aucune mesure trouvée chez les femmes.';
   $('candl').textContent=l.length?'Autres gestes, 4 au maximum':'Aucun autre geste de ce coup à comparer.';
   const y=$('cands').scrollTop;
   $('cands').replaceChildren(...l.map(r=>{const L=document.createElement('label'),c=document.createElement('input'),s=document.createElement('span'),b=document.createElement('b');L.className='ck';c.type='checkbox';c.checked=ov.includes(r);c.disabled=!c.checked&&ov.length>=4;
@@ -485,9 +483,9 @@ function body(r){
   B=B.map((_,i)=>[0,1,2].map(j=>{let z=0,c=0;for(let u=Math.max(0,i-3);u<=Math.min(n-1,i+3);u++){z+=B[u][j];c++}return z/c}));
   return{P,yaw,B,S,g,h,arm,sw,sh,R}}
 function traj(r){
-  const[x,w,h]=ctx($('traj')),cy=Math.cos(view.y),sy=Math.sin(view.y),cp=Math.cos(view.p),sp=Math.sin(view.p),b=body(r),i=ti,L=SPORTS[r.sport].L,O=autres().map(o=>({...o,P:body(o).P}));
+  const[x,w,h]=ctx($('traj')),cy=Math.cos(view.y),sy=Math.sin(view.y),cp=Math.cos(view.p),sp=Math.sin(view.p),b=body(r),i=ti,O=autres().map(o=>({...o,P:body(o).P}));
   const pr=p=>{const a=p[0]*cy-p[1]*sy,d=p[0]*sy+p[1]*cy;return[a,p[2]*cp+d*sp]};
-  const pts=b.P.concat(L?b.P.map((p,j)=>{const a=b.R(r.ax[j]);return p.map((z,q)=>z+a[q]*(L+.1))}):[],[[0,0,0],[0,0,b.h]],...O.map(o=>o.P)),c3=[0,1,2].map(k=>{const q=pts.map(p=>p[k]);return(Math.max(...q)+Math.min(...q))/2}),cc=pr(c3),rad=Math.max(...pts.map(p=>Math.hypot(...p.map((z,k)=>z-c3[k]))))+.25;
+  const pts=b.P.concat([[0,0,0],[0,0,b.h]],...O.map(o=>o.P)),c3=[0,1,2].map(k=>{const q=pts.map(p=>p[k]);return(Math.max(...q)+Math.min(...q))/2}),cc=pr(c3),rad=Math.max(...pts.map(p=>Math.hypot(...p.map((z,k)=>z-c3[k]))))+.25;
   const s=Math.min(w,h)/2/rad,X=p=>w/2+(pr(p)[0]-cc[0])*s,Y=p=>h/2-(pr(p)[1]-cc[1])*s;
   const line=(q,col,lw)=>{x.strokeStyle=col;x.lineWidth=lw;x.lineJoin=x.lineCap='round';x.beginPath();q.forEach(p=>x.lineTo(X(p),Y(p)));x.stroke()};
   const B=b.B[i],y=b.yaw[i],at=(f,l,z,yy)=>[B[0]+f*Math.cos(yy)-l*Math.sin(yy),B[1]+f*Math.sin(yy)+l*Math.cos(yy),B[2]+z],H2=b.h,lw=Math.max(5,.055*H2*s),C='#8491a8',gz=Math.min(0,B[2]);
@@ -512,9 +510,6 @@ function traj(r){
   const M=b.P[i],e=M.map((z,k)=>z-Sm[k]),D=Math.hypot(...e)||.01,hl=b.arm/2,bend=Math.sqrt(Math.max(0,hl*hl-D*D/4)),u=e.map(z=>z/D);
   let dn=[-.3*Math.cos(y),g*.5,-1];const q=dn[0]*u[0]+dn[1]*u[1]+dn[2]*u[2];dn=dn.map((z,k)=>z-q*u[k]);const dl=Math.hypot(...dn)||1;
   line([Sm,M.map((z,k)=>(z+Sm[k])/2+dn[k]/dl*bend),M],'#14213a',lw*.8);
-  /* raquette */
-  if(L){const a=b.R(r.ax[i]);let f=r.fx?b.R(r.fx[i]):[a[1],-a[0],0];const hr=r.sport==='Tennis'?.15:r.sport==='Badminton'?.12:.08,c=M.map((z,k)=>z+a[k]*L),ring=[];for(let t=0;t<=24;t++){const A=t/24*6.2832;ring.push(c.map((z,k)=>z+a[k]*hr*Math.cos(A)+f[k]*hr*.8*Math.sin(A)))}
-    line([M,M.map((z,k)=>z+a[k]*(L-hr))],'#14213a',3);line(ring,'#14213a',3)}
   x.fillStyle='#14213a';x.beginPath();x.arc(X(M),Y(M),7,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
 }
 function draw(){if(!cur||vue()!=='G')return;const A=autres();
@@ -529,7 +524,7 @@ addEventListener('resize',draw);
 $('demo').onclick=()=>{stopPlay();const s=Core.simulate();let done;const d=Core.detector((e,...a)=>{if(e==='stroke'&&!done)done=record(...a,true)});s.S.forEach(d.push);show();va('geste')};
 $('clr').onclick=()=>{if(confirm('Effacer tous les gestes enregistrés ?')){H=[];ov=[];lost=0;if(cur&&!cur.sim)cur=null;save();show()}};
 $('csv').onclick=()=>{const q=s=>'"'+String(s).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"',n=(x,d=1)=>x.toFixed(d).replace('.',',');
-  const L=['Date;Nom;Sexe;Sport;Geste;Vmax main (km/h);Vmax tête (km/h);Accélération max (m/s²);Freinage max (m/s²);Durée (s);Temps du max (s);Distance (m);Rotation max (°/s);Fiabilité'].concat(H.map(r=>[q(new Date(r.id).toLocaleString('fr-FR')),q(r.nom),q(({F:'Femme',H:'Homme'})[sx(r)]||''),q(r.sport),q(r.geste),n(r.vmax*K),SPORTS[r.sport].L?n(r.vtip*K):'',n(r.amax),n(-r.amin),n(r.dur,2),n(r.t[r.im],2),n(r.dist,2),n(r.rot,0),bad(r)?'à refaire':['faible','moyenne','bonne'][r.ql]].join(';')));
+  const L=['Date;Nom;Sexe;Sport;Geste;Vmax main (km/h);Accélération max (m/s²);Freinage max (m/s²);Durée (s);Temps du max (s);Distance (m);Rotation max (°/s);Fiabilité'].concat(H.map(r=>[q(new Date(r.id).toLocaleString('fr-FR')),q(r.nom),q(({F:'Femme',H:'Homme'})[sx(r)]||''),q(r.sport),q(r.geste),n(r.vmax*K),n(r.amax),n(-r.amin),n(r.dur,2),n(r.t[r.im],2),n(r.dist,2),n(r.rot,0),bad(r)?'à refaire':['faible','moyenne','bonne'][r.ql]].join(';')));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv'}));a.download='vitesse-bras.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 
 /* ===== Mesure en direct ===== */
@@ -579,19 +574,13 @@ $('go').onclick=async()=>{
       else{live('done',3,'Terminé',qui?qui+', vitesse de la main':'Vitesse de la main',fr(r.vmax*K),'km/h');setTimeout(()=>ses&&say(fr(r.vmax*K)+' kilomètres heure'),650)}
       pause(now+5)}
   },1.3)};
-  let now=0,fwd=null,visee=0,tv=0,cv=0,or=null;const vise=b=>live(b?'bad':'',0,'Vise devant toi',b?'Baisse le téléphone vers l\'avant':'Pointe le haut du téléphone vers le terrain');vise(0);
+  let now=0,fwd=null,or=null;live('',0,'En position','Prépare-toi à faire ton geste');
   let up=null,n=0,oc=0;
   ses.o=e=>{if(e.beta==null)return;const b=e.beta/57.2958,g=e.gamma/57.2958;oc++;or=e.alpha==null?null:Core.qm(Core.qm(Core.rv([0,0,e.alpha/57.2958]),Core.rv([b,0,0])),Core.rv([0,g,0]));up=[-Math.cos(b)*Math.sin(g),Math.sin(b),Math.cos(b)*Math.cos(g)]};
   ses.m=e=>{const a=e.accelerationIncludingGravity,r=e.rotationRate;if(!a||a.x==null||!r||r.alpha==null)return;n++;
     const f=[a.x,a.y,a.z];
     const sg=/iPhone|iPad|Macintosh/.test(navigator.userAgent)?-1:1;
     now=e.timeStamp/1000;
-    if(!visee){if(!tv)tv=now;
-      if(or&&oc>5){const y=Core.rot(or,[0,1,0]),plat=Math.abs(y[2])<.87,fixe=Core.len([r.alpha,r.beta,r.gamma])<30;
-        if(plat&&fixe&&now-tv>1.5){if(!cv){cv=now;if(ses.vk){ses.vk=0;vise(0)}}if(now-cv>1){fwd=Math.atan2(y[1],y[0]);visee=1;beep(990,.25);place(now)}}
-        else{cv=0;if(now-tv>1.5){const k=plat?0:1;if(k!==ses.vk){ses.vk=k;vise(k)}}}}
-      else if(now-tv>2){visee=1;place(now)}
-      return}
     if(!det){if(!wait)wait=now+2;if(now<wait)return;if(ses.again){ses.again=0;return place(now)}arm()}
     det.push({t:now,sg,u:up&&oc>5?up:undefined,q:or&&oc>5?or:undefined,f,r:[r.alpha,r.beta,r.gamma].map(x=>x/57.2958)})};
   addEventListener('deviceorientation',ses.o);addEventListener('devicemotion',ses.m);
