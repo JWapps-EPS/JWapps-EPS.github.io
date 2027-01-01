@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213a">
-<title>Vitesse du bras</title>
+<title>Modélisation du mouvement</title>
 <style>
 :root{--ink:#14213a;--mut:#56617a;--paper:#eef1ee;--card:#fff;--line:#d5dbd8;--acc:#cf4a0c;--dec:#1a66c2;--ok:#0d7a4f;color-scheme:light}
 *{box-sizing:border-box}
@@ -73,7 +73,7 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);margin:8px -16px 0}nav a{co
 </style>
 </head>
 <body>
-<header><h1>Vitesse du bras</h1><nav>
+<header><h1>Modélisation du mouvement</h1><nav>
 <a href="#joueurs" data-n="J">Joueurs</a><a href="#test" data-n="T">Test</a><a href="#resultats" data-n="R">Résultats</a></nav></header>
 <main>
 <section id="vJ" hidden></section>
@@ -525,12 +525,12 @@ $('demo').onclick=()=>{stopPlay();const s=Core.simulate();let done;const d=Core.
 $('clr').onclick=()=>{if(confirm('Effacer tous les gestes enregistrés ?')){H=[];ov=[];lost=0;if(cur&&!cur.sim)cur=null;save();show()}};
 $('csv').onclick=()=>{const q=s=>'"'+String(s).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"',n=(x,d=1)=>x.toFixed(d).replace('.',',');
   const L=['Date;Nom;Sexe;Sport;Geste;Vmax main (km/h);Accélération max (m/s²);Freinage max (m/s²);Durée (s);Temps du max (s);Distance (m);Rotation max (°/s);Fiabilité'].concat(H.map(r=>[q(new Date(r.id).toLocaleString('fr-FR')),q(r.nom),q(({F:'Femme',H:'Homme'})[sx(r)]||''),q(r.sport),q(r.geste),n(r.vmax*K),n(r.amax),n(-r.amin),n(r.dur,2),n(r.t[r.im],2),n(r.dist,2),n(r.rot,0),bad(r)?'à refaire':['faible','moyenne','bonne'][r.ql]].join(';')));
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv'}));a.download='vitesse-bras.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv'}));a.download='modelisation-mouvement.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 
 /* ===== Mesure en direct ===== */
 let ses=null,ac=null,raw=null;
 $('diag').onclick=async()=>{if(!raw){$('diag').textContent='Fais d\'abord une mesure';return}
-  const k=x=>x.map(z=>+z.toFixed(3)),j=JSON.stringify({v:5,fwd:raw.fwd,ua:navigator.userAgent,geste:$('geste').value,i0:raw.i0,i1:raw.i1,dbg:raw.r,S:raw.S.map(x=>[+(x.t-raw.S[0].t).toFixed(4),...k(x.f),...k(x.r),...(x.u?k(x.u):[])])}),f=new File([j],'diagnostic-vitesse-bras.txt',{type:'text/plain'});
+  const k=x=>x.map(z=>+z.toFixed(3)),j=JSON.stringify({v:5,fwd:raw.fwd,ua:navigator.userAgent,geste:$('geste').value,i0:raw.i0,i1:raw.i1,dbg:raw.r,S:raw.S.map(x=>[+(x.t-raw.S[0].t).toFixed(4),...k(x.f),...k(x.r),...(x.u?k(x.u):[])])}),f=new File([j],'diagnostic-modelisation-mouvement.txt',{type:'text/plain'});
   try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()};
 const beep=(f,d=.12,at=0)=>{try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.35,t);g.gain.setValueAtTime(.35,t+d-.02);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}};
