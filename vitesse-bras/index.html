@@ -49,7 +49,7 @@ html{scroll-padding-top:calc(78px + env(safe-area-inset-top))}
 header{position:sticky;top:0;z-index:5;padding-bottom:0}header h1{font-size:18px}
 nav{display:grid;grid-template-columns:repeat(4,1fr);margin:8px -16px 0}nav a{color:#c3cbdb;text-decoration:none;text-align:center;font-weight:600;padding:12px 4px;border-bottom:4px solid transparent}nav a.on{color:#fff;border-color:#4fc08d}nav a:focus-visible{outline:3px solid #7fb2f0;outline-offset:-4px}
 #vT.zero>:not(#sansj):not(details){display:none}.pc{text-align:center;padding:6px 0 2px}.pc b{display:block;font-size:104px;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.pc span{font-size:22px;font-weight:700}.pc p{margin:8px 0 0;font-size:17px}
-.sc b{white-space:nowrap}.sc{display:grid;grid-template-columns:5.2em minmax(0,1fr) 3.6em;gap:8px;align-items:center;margin:8px 0}.sc div{height:16px;border-radius:8px;background:#e7ece9}.sc u{display:block;height:16px;border-radius:8px;background:var(--ok)}.sc b{text-align:right;font-variant-numeric:tabular-nums}
+.sc b{white-space:nowrap}.sc{display:grid;grid-template-columns:5.6em minmax(0,1fr) 3.6em;gap:8px;align-items:center;margin:8px 0}.sc div{height:16px;border-radius:8px;background:#e7ece9}.sc u{display:block;height:16px;border-radius:8px;background:var(--ok)}.sc b{text-align:right;font-variant-numeric:tabular-nums}
 .cl{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;border-top:1px solid var(--line);padding:9px 0}.cl i{font-style:normal;width:30px;height:30px;border-radius:50%;background:#dfe6f2;display:grid;place-items:center;font-weight:700}.cl.p1 i{background:var(--ink);color:#fff}.cl b{font-size:22px;font-variant-numeric:tabular-nums}.cl span{overflow-wrap:anywhere}.cl small{display:block;color:var(--mut)}.cl.moi{background:#e3f3ea;margin:0 -8px;padding:9px 8px;border-radius:8px}
 .mo{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;text-align:left;padding:14px;margin-top:10px;border-radius:12px}.mo small{display:block;font-weight:400;color:var(--mut);margin-top:2px}.mo b{font-size:18px}.mo em{font-style:normal;font-size:22px;color:var(--mut)}#vD canvas{touch-action:none;background:#f7f9f7;border-radius:8px}#vD h2{font-size:22px;margin:12px 0 6px}
 #tous{margin:0 0 12px}#rien{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
@@ -564,9 +564,12 @@ const why=d=>{
   if(d)return ios?'Accès refusé. Ferme complètement Safari, rouvre la page, appuie sur Démarrer, puis sur Autoriser.':'Accès refusé. Dans Chrome : menu ⋮, Paramètres, Paramètres des sites, Capteurs de mouvement, puis autorise et recharge la page.';
   return'Aucun signal du gyroscope. Ce téléphone n\'en a peut-être pas, ou le navigateur le bloque : essaie avec '+(ios?'Safari.':'Chrome.')};
 /* ===== Défi « Copie le modèle » : ressemblance de deux trajets, en % =====
-   Forme (70 %) : les deux trajets sont posés l'un sur l'autre (glissés et tournés au mieux), puis on mesure leur écart moyen en cm.
-   Rythme (30 %) : on compare quand la main accélère et ralentit, chacun rapporté à sa propre vitesse maximum (la force ne compte pas). */
+   Forme (60 %) : les deux trajets sont posés l'un sur l'autre (glissés, tournés, mis à la même grandeur), puis on mesure leur écart moyen.
+   Amplitude (40 %) : longueur du geste, rapportée à la taille de chacun.
+   Le tout début du geste ne compte presque pas. Ni la vitesse ni le rythme n'entrent dans la note. */
 const Copie=(()=>{
+/* le premier cinquième du geste entre progressivement dans le calcul */
+const W0=(i,n)=>Math.min(1,.04+i/(n-1)/.2);
 const D=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 function trace(P,a,b,n=40){
   const Q=P.slice(a,b+1),s=[0];for(let i=1;i<Q.length;i++)s.push(s[i-1]+D(Q[i],Q[i-1]));
@@ -582,18 +585,15 @@ function frappes(r){
   if(!o.length)o.push({a:0,b:n-1,im:r.im});return o.sort((x,y)=>r.v[y.im]-r.v[x.im]).slice(0,4)}
 const long=(P,a,b)=>{let s=0;for(let i=a+1;i<=b;i++)s+=D(P[i],P[i-1]);return s};
 function paires(A,B){const n=A.length,m=B.length,C=Array.from({length:n},()=>new Float64Array(m));
-  for(let i=0;i<n;i++)for(let j=0;j<m;j++){const p=i&&j?Math.min(C[i-1][j-1],C[i-1][j],C[i][j-1]):i?C[i-1][j]:j?C[i][j-1]:0;C[i][j]=p+D(A[i],B[j])}
+  for(let i=0;i<n;i++)for(let j=0;j<m;j++){const p=i&&j?Math.min(C[i-1][j-1],C[i-1][j],C[i][j-1]):i?C[i-1][j]:j?C[i][j-1]:0;C[i][j]=p+D(A[i],B[j])*Math.min(W0(i,n),W0(j,m))}
   const o=[];let i=n-1,j=m-1;for(;;){o.push([i,j]);if(!i&&!j)break;if(!i)j--;else if(!j)i--;else{const a=C[i-1][j-1],b=C[i-1][j],c=C[i][j-1];if(a<=b&&a<=c){i--;j--}else if(b<=c)i--;else j--}}return o}
-/* tourne (autour de la verticale), glisse et met B à l'échelle de A. La taille est déjà ramenée à celle du modèle ;
-   la marge de ±18 % absorbe une taille mal notée ou des bras plus longs, sans excuser un geste vraiment trop petit */
+/* tourne (autour de la verticale), glisse et met B à la grandeur de A : seule la forme reste à comparer */
 function caler(A,B){
-  let W=Array.from(A,(_,i)=>[i,i]),f;
-  for(let k=0;k<6;k++){const g=(Z,q)=>[0,1,2].map(c=>W.reduce((s,w)=>s+Z[w[q]][c],0)/W.length),a=g(A,0),b=g(B,1);let x=0,y=0;
-    for(const[i,j]of W){const p=A[i],q=B[j],px=p[0]-a[0],py=p[1]-a[1],qx=q[0]-b[0],qy=q[1]-b[1];x+=px*qx+py*qy;y+=py*qx-px*qy}
-    const h=Math.atan2(y,x),c=Math.cos(h),s=Math.sin(h);let u2=0,d2=0;for(const[i,j]of W){const p=A[i],q=B[j],u=q[0]-b[0],v=q[1]-b[1],w=q[2]-b[2];u2+=(p[0]-a[0])*(c*u-s*v)+(p[1]-a[1])*(s*u+c*v)+(p[2]-a[2])*w;d2+=u*u+v*v+w*w}const e=Math.max(.82,Math.min(1.18,u2/(d2||1)));f=p=>{const u=p[0]-b[0],v=p[1]-b[1];return[a[0]+e*(c*u-s*v),a[1]+e*(s*u+c*v),a[2]+e*(p[2]-b[2])]};W=paires(A,B.map(f))}
-  const Z=B.map(f);return{f,d:W.reduce((s,[i,j])=>s+D(A[i],Z[j]),0)/W.length}}
-function rythme(r,A,e,B){const at=(r,S,x)=>{const T=r.t[S.im]+x;if(T<=r.t[S.a]||T>=r.t[S.b])return 0;const j=r.t.findIndex(z=>z>=T),u=(T-r.t[j-1])/(r.t[j]-r.t[j-1]);return(r.v[j-1]+(r.v[j]-r.v[j-1])*u)/r.v[S.im]};
-  let best=1;for(let d=-.04;d<=.041;d+=.02){let z=0,m=0;for(let x=-.6;x<=.5;x+=.02){const p=at(r,A,x),q=at(e,B,x+d);z+=Math.abs(p-q);m+=Math.max(p,q)}best=Math.min(best,z/m)}return best}
+  const nA=A.length,nB=B.length,w3=w=>Math.min(W0(w[0],nA),W0(w[1],nB));let W=Array.from(A,(_,i)=>[i,i]),f;
+  for(let k=0;k<6;k++){const sw=W.reduce((s,w)=>s+w3(w),0),g=(Z,q)=>[0,1,2].map(c=>W.reduce((s,w)=>s+Z[w[q]][c]*w3(w),0)/sw),a=g(A,0),b=g(B,1);let x=0,y=0;
+    for(const[i,j]of W){const p=A[i],q=B[j],px=p[0]-a[0],py=p[1]-a[1],qx=q[0]-b[0],qy=q[1]-b[1];const z=w3([i,j]);x+=z*(px*qx+py*qy);y+=z*(py*qx-px*qy)}
+    const h=Math.atan2(y,x),c=Math.cos(h),s=Math.sin(h);let u2=0,d2=0;for(const[i,j]of W){const p=A[i],q=B[j],u=q[0]-b[0],v=q[1]-b[1],w=q[2]-b[2];const z=w3([i,j]);u2+=z*((p[0]-a[0])*(c*u-s*v)+(p[1]-a[1])*(s*u+c*v)+(p[2]-a[2])*w);d2+=z*(u*u+v*v+w*w)}const e=Math.max(.6,Math.min(1.6,u2/(d2||1)));f=p=>{const u=p[0]-b[0],v=p[1]-b[1];return[a[0]+e*(c*u-s*v),a[1]+e*(s*u+c*v),a[2]+e*(p[2]-b[2])]};W=paires(A,B.map(f))}
+  const Z=B.map(f);return{f,d:W.reduce((s,w)=>s+w3(w)*D(A[w[0]],Z[w[1]]),0)/W.reduce((s,w)=>s+w3(w),0)}}
 const modele=r=>r.moy?{a:0,b:r.v.length-1,im:r.im}:frappes(r).find(z=>z.im===r.im)||frappes(r)[0];
 /* en dessous de 3 cm et de 6 %, l'écart est celui des capteurs : il ne coûte rien */
 function note(m,PM,e,PE){
@@ -602,8 +602,9 @@ function note(m,PM,e,PE){
   for(const S of frappes(e)){const as=[S.a],bs=[S.b];
     for(const k of[.9,1.05,1.2]){let i=S.im,s=0;while(i>S.a&&s<l1*k){s+=D(PE[i],PE[i-1]);i--}if(i>S.a)as.push(i);i=S.im;s=0;while(i<S.b&&s<l2*k){s+=D(PE[i],PE[i+1]);i++}if(i<S.b)bs.push(i)}
     for(const a of new Set(as))for(const b of new Set(bs)){if(b-a<4)continue;const k=caler(TA,trace(PE,a,b));if(!best||k.d<best.d-.002)best={...k,a,b,im:S.im}}}
-  const q=rythme(m,A,e,best),forme=100*Math.exp(-Math.max(0,best.d-(m.tol||.03))/.14),ryt=100*Math.exp(-Math.max(0,q-(m.tolr||.06))/.5);
-  return{pc:Math.round(.7*forme+.3*ryt),forme:Math.round(forme),rythme:Math.round(ryt),cm:best.d*100,q,P:PE.map(best.f),A,B:{a:best.a,b:best.b,im:best.im}}}
+  /* amplitude : jusqu'à 18 % de différence, rien n'est retiré (taille mal notée, bras plus longs) */
+  const am=long(PE,best.a,best.b)/long(PM,A.a,A.b),forme=100*Math.exp(-Math.max(0,best.d-(m.tol||.03))/.14),amp=100*Math.exp(-Math.max(0,Math.abs(Math.log(am))-.17)/.3);
+  return{pc:Math.round(.6*forme+.4*amp),forme:Math.round(forme),amp:Math.round(amp),ratio:am,rythme:0,cm:best.d*100,q:0,P:PE.map(best.f),A,B:{a:best.a,b:best.b,im:best.im}}}
 note.modele=modele;
 /* modèle moyen : les frappes sont superposées, celles qui sortent du lot sont écartées, puis on fait la moyenne.
    La marge acceptée est l'écart habituel entre une frappe du modèle et sa propre moyenne. */
@@ -621,9 +622,8 @@ note.moyenne=L=>{
   const t=ref.map((_,i)=>moy(G.map(f=>f.q[i].t))),v=ref.map((_,i)=>moy(G.map(f=>f.q[i].v)));for(let i=1;i<N;i++)if(t[i]<=t[i-1])t[i]=t[i-1]+1e-3;
   const t0=t[0],M={...G[0].r,t:t.map(z=>+(z-t0).toFixed(4)),v:v.map(z=>+z.toFixed(3)),p:ref.map(p=>p.map(z=>+z.toFixed(3))),at:[],ax:ref.map(()=>[0,0,1]),fx:undefined,dbg:undefined,moy:G.length,sur:F.length};
   M.im=v.indexOf(Math.max(...v));M.vmax=v[M.im];M.dur=t[N-1]-t0;
-  const e=G.map(f=>caler(ref,f.P).d),n=G.length,k=Math.sqrt((n+1)/(n-1)),A=modele(M);
-  const y=G.map(f=>rythme(M,A,f.r,modele(f.r)));
-  M.ecart=moy(e)*k;M.tol=note.marge(M.ecart);M.tolr=Math.max(.06,Math.min(.25,moy(y)*k*1.15));return M};
+  const e=G.map(f=>caler(ref,f.P).d),n=G.length,k=Math.sqrt((n+1)/(n-1));
+  M.ecart=moy(e)*k;M.tol=note.marge(M.ecart);return M};
 return note;
 })();
 
@@ -641,11 +641,11 @@ $('fmod').onclick=()=>creer(cur);
 /* ne garde que la frappe d'un geste, pour l'affichage */
 const coupe=(r,S)=>{const q=k=>r[k]&&r[k].slice(S.a,S.b+1),t0=r.t[S.a];return{...r,t:q('t').map(z=>z-t0),v:q('v'),p:q('p'),P:q('P'),ax:q('ax'),fx:r.fx?q('fx'):undefined,im:S.im-S.a,vmax:r.v[S.im],dur:r.t[S.b]-t0}};
 function note(m,e){const g=(e.main||'D')!==m.main?-1:1,k=m.taille/(e.taille||165),PM=body(m).P,pe=g=>e.p.map(z=>[z[0]*k,z[1]*k*g,z[2]*k]),c=Copie(m,PM,e,pe(g)),inv=Copie(m,PM,e,pe(-g));
-  const sm=PM.slice(c.A.a,c.A.b+1),se=c.P.slice(c.B.a,c.B.b+1),am=q=>{const z=q.map(p=>p[2]);return Math.max(...z)-Math.min(...z)},lo=q=>q.reduce((s,p,i)=>i?s+Core.len(p.map((z,j)=>z-q[i-1][j])):0,0),dh=(am(se)-am(sm))*100,dl=(lo(se)-lo(sm))*100;
-  let T=[[Math.abs(dh)/10,dh<0?'Ton geste ne monte pas assez : il manque '+fr(-dh)+' cm.':'Ton geste monte trop : '+fr(dh)+' cm de plus.'],[Math.abs(dl)/35,dl<0?'Ton geste est trop court : il manque '+fr(-dl)+' cm.':'Ton geste est trop long : '+fr(dl)+' cm de plus.'],[(80-c.rythme)/15,'Ton rythme est différent : regarde le ralenti.']].sort((a,b)=>b[0]-a[0])[0];
+  const sm=PM.slice(c.A.a,c.A.b+1),se=c.P.slice(c.B.a,c.B.b+1),am=q=>{const z=q.map(p=>p[2]);return Math.max(...z)-Math.min(...z)},dh=(am(se)-am(sm))*100;
+  let T=[[Math.abs(dh)/10,dh<0?'Ton geste ne monte pas assez : il manque '+fr(-dh)+' cm.':'Ton geste monte trop : '+fr(dh)+' cm de plus.'],[Math.abs(Math.log(c.ratio))/.17,c.ratio<1?'Ton geste n\'est pas assez ample : '+fr((1-c.ratio)*100)+' % de moins que le modèle.':'Ton geste est trop ample : '+fr((c.ratio-1)*100)+' % de plus que le modèle.']].sort((a,b)=>b[0]-a[0])[0];
   if(inv.forme>c.forme+30)T=[9,'Geste à l\'envers : vérifie « droite » ou « gauche » dans la fiche du joueur.'];else if(c.pc<60&&e.ql===0)T=[9,'Mesure peu fiable : fige-toi bien avant et après, puis recommence.'];
-  const pr=Math.max(0,...SC.filter(z=>z.mid===m.mid&&z.nom===e.nom).map(z=>z.pc)),sc={id:e.id,mid:m.mid,nom:e.nom,pc:c.pc,ok:m.moy&&c.cm<=m.tol*100?1:0,f:c.forme,r:c.rythme};SC.unshift(sc);saveC();
-  if(raw)raw.copie={t:m.t,v:m.v,p:m.p,im:m.im,main:m.main,taille:m.taille,eleve:[e.main,e.taille],score:[c.pc,c.forme,c.rythme,+c.cm.toFixed(1),inv.forme]};
+  const pr=Math.max(0,...SC.filter(z=>z.mid===m.mid&&z.nom===e.nom).map(z=>z.pc)),sc={id:e.id,mid:m.mid,nom:e.nom,pc:c.pc,ok:m.moy&&c.cm<=m.tol*100?1:0,f:c.forme,a:c.amp};SC.unshift(sc);saveC();
+  if(raw)raw.copie={t:m.t,v:m.v,p:m.p,im:m.im,main:m.main,taille:m.taille,eleve:[e.main,e.taille],score:[c.pc,c.forme,c.amp,+c.ratio.toFixed(2),+c.cm.toFixed(1),inv.forme]};
   ouvre(m);DF.e=coupe({...e,P:c.P,col:'#cf4a0c'},c.B);DF.sc=sc;DF.rec=pr>0&&c.pc>pr;DF.tip=T[0]>=1?T[1]:'';say(c.pc+' pour cent')}
 function drawD(){const c=$('tD');if(!c||!DF.m)return;traj(DF.v,c,tiD,DF.e?[DF.e]:[])}
 function classement(m){const b={};SC.filter(z=>z.mid===m.mid).forEach(z=>{const k=z.nom||'Sans nom',o=b[k]||(b[k]={nom:k,pc:-1,n:0});o.n++;o.pc=Math.max(o.pc,z.pc)});return Object.values(b).sort((x,y)=>y.pc-x.pc)}
@@ -673,13 +673,13 @@ function pageD(){
   if(DF.sc){const x=DF.sc,P=el('div',null,'pc'),bar=(t,v)=>{const d=el('div',null,'sc'),w=el('div'),u=el('u');u.style.width=v+'%';w.append(u);d.append(el('span',t),w,el('b',v+' %'));return d};
     P.append(el('span',x.nom||'Sans nom'),el('b',x.pc+' %'),el('span',x.pc>=90?'Copie presque parfaite !':x.pc>=75?'Très proche du modèle':x.pc>=55?'Tu t\'approches':'Encore loin du modèle'));if(x.ok)P.append(el('p','Ton trajet est dans la zone acceptée'));if(DF.rec)P.append(el('p','Nouveau record personnel'));if(DF.tip)P.append(el('p',DF.tip));
     const L=el('div',null,'leg');L.style.marginTop='8px';[['#14213a','Modèle'],...(m.moy?[['#bfe3cf','Zone acceptée']]:[]),['#cf4a0c',x.nom||'Élève']].forEach(([c,t])=>{const z=el('span'),i=el('i');i.style.background=c;z.append(i,t);L.append(z)});
-    A.push(P,bar('Forme',x.f),bar('Rythme',x.r),cv,L,pl,ck)}
+    A.push(P,bar('Forme',x.f),bar('Amplitude',x.a),cv,L,pl,ck)}
   else A.push(el('h2',nomM(m)),el('p','Modèle : '+m.nom+(m.moy?', moyenne de '+m.moy+' frappes':', une seule frappe')+'. Observe bien, puis copie.','note'),...(m.moy?[el('p','En vert, la zone acceptée : '+fr(m.tol*100)+' cm autour du trajet.'+(m.moy<m.sur?' '+(m.sur-m.moy)+' frappe'+(m.sur-m.moy>1?'s écartées.':' écartée.'):'')+(m.ecart>.18?' Zone large : le téléphone a peut-être bougé dans la main.':''),'note')]:[]),cv,el('p','Tourne avec le doigt','note'),pl,ck);
   const B=go(DF.sc?'Nouvel essai':'À toi de copier');B.disabled=!s.value;B.style.opacity=s.value?1:.45;
   s.onchange=()=>{qui=s.value.slice(1);saveJ();joueurs();B.disabled=!s.value;B.style.opacity=s.value?1:.45};
   if(noms().length)A.push(q,B);else A.push(el('p','Inscris les élèves dans Joueurs pour commencer.'));
   A.push(msg);if(C.length)A.push(el('h2','Classement'),cl);
-  const D=el('details'),R=el('div',null,'row');D.append(el('summary','Gérer ce modèle'),el('p','Seule la frappe compte, du bras en arrière jusqu\'à la fin du geste. Le score compte pour 70 % la forme du trajet et pour 30 % le rythme. La force ne compte pas. La taille non plus : les deux trajets sont ramenés à la même grandeur, puis superposés. Un gaucher est retourné.','note'),R);
+  const D=el('details'),R=el('div',null,'row');D.append(el('summary','Gérer ce modèle'),el('p','La note compte pour 60 % la forme du mouvement et pour 40 % son amplitude. Le tout début du geste ne compte presque pas, ni la vitesse. Les deux trajets sont ramenés à la même grandeur, puis superposés. Un gaucher est retourné.','note'),R);
   if(m.moy)R.append(bt('Envoyer les frappes du modèle',()=>frappesModele(m)));
   R.append(...(DF.sc&&raw?[bt('Envoyer le diagnostic de cet essai',()=>$('diag').click())]:[]),bt('Remettre le classement à zéro',()=>{if(confirm('Effacer tous les scores de ce modèle ?')){SC=SC.filter(z=>z.mid!==m.mid);saveC();ouvre(m);re()}}),bt('Supprimer ce modèle',()=>{if(confirm('Supprimer ce modèle et son classement ?')){MO=MO.filter(z=>z!==m);SC=SC.filter(z=>z.mid!==m.mid);saveC();DF={};re()}}));
   A.push(D);V.replaceChildren(...A)}
@@ -689,7 +689,7 @@ async function envoie(o,nom){const f=new File([JSON.stringify(o)],nom,{type:'tex
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=nom;a.click()}
 /* les frappes du modèle : mesures brutes si elles sont encore en mémoire, sinon les trajets enregistrés */
 function frappesModele(m){const k=x=>x.map(z=>+z.toFixed(3)),pro=H.filter(r=>r.nom===m.nom&&same(r,m)).slice(0,12).map(({dbg,id,t,v,p,im,ql,sat,cut,rot,vmax,dist,main,taille})=>({dbg,id,t,v,p,im,ql,sat,cut,rot,vmax,dist,main,taille}));
-  envoie({v:1,ua:navigator.userAgent,modele:{moy:m.moy,sur:m.sur,ecart:m.ecart,tol:m.tol,tolr:m.tolr,t:m.t,v:m.v,p:m.p,im:m.im,geste:m.geste,main:m.main,taille:m.taille},trajets:pro,
+  envoie({v:1,ua:navigator.userAgent,modele:{moy:m.moy,sur:m.sur,ecart:m.ecart,tol:m.tol,t:m.t,v:m.v,p:m.p,im:m.im,geste:m.geste,main:m.main,taille:m.taille},trajets:pro,
     bruts:brut&&brut.mid===m.mid?brut.B.map(b=>({i0:b.i0,i1:b.i1,S:b.S.map(x=>[+(x.t-b.S[0].t).toFixed(4),...k(x.f),...k(x.r),...(x.u?k(x.u):[]),...(x.q?k(x.q):[])])})):null},'frappes-modele.txt')}
 
 let copie=null,serie=null,brut=null;/* modèle en cours de copie ; frappes du modèle en cours d'enregistrement */
