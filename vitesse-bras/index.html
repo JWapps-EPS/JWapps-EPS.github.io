@@ -511,6 +511,8 @@ function traj(r,cv=$('traj'),i=ti,O=autres().map(o=>({...o,P:body(o).P}))){
   x.fillStyle=C;x.beginPath();[Sm,So,hip(-g),hip(g)].forEach(p=>x.lineTo(X(p),Y(p)));x.closePath();x.fill();line([Sm,So,hip(-g),hip(g),Sm],C,lw);line([pel,neck],C,lw);
   const hd=at(.02,0,.93*H2,y*.3);line([neck,hd],C,lw);x.fillStyle=C;x.beginPath();x.arc(X(hd),Y(hd),.068*H2*s,0,7);x.fill();
   line([So,at(.12*H2,-g*.17*H2,.66*H2,y),at(.25*H2,-g*.1*H2,.7*H2,y)],C,lw*.8)}
+  /* zone acceptée autour du modèle moyen */
+  if(r.zone)line(b.P,'#bfe3cf',2*r.zone*s+6);
   /* trajet mesuré */
   for(let j=1;j<b.P.length;j++)line([b.P[j-1],b.P[j]],O.length?'#14213a':ramp(r.v[j]/r.vmax),O.length?5:6);
   for(const o of O){line(o.P,o.col,3.5);
@@ -592,7 +594,7 @@ function caler(A,B){
   const Z=B.map(f);return{f,d:W.reduce((s,[i,j])=>s+D(A[i],Z[j]),0)/W.length}}
 function rythme(r,A,e,B){const at=(r,S,x)=>{const T=r.t[S.im]+x;if(T<=r.t[S.a]||T>=r.t[S.b])return 0;const j=r.t.findIndex(z=>z>=T),u=(T-r.t[j-1])/(r.t[j]-r.t[j-1]);return(r.v[j-1]+(r.v[j]-r.v[j-1])*u)/r.v[S.im]};
   let best=1;for(let d=-.04;d<=.041;d+=.02){let z=0,m=0;for(let x=-.6;x<=.5;x+=.02){const p=at(r,A,x),q=at(e,B,x+d);z+=Math.abs(p-q);m+=Math.max(p,q)}best=Math.min(best,z/m)}return best}
-const modele=r=>frappes(r).find(z=>z.im===r.im)||frappes(r)[0];
+const modele=r=>r.moy?{a:0,b:r.v.length-1,im:r.im}:frappes(r).find(z=>z.im===r.im)||frappes(r)[0];
 /* en dessous de 3 cm et de 6 %, l'écart est celui des capteurs : il ne coûte rien */
 function note(m,PM,e,PE){
   const A=modele(m),TA=trace(PM,A.a,A.b),l1=long(PM,A.a,A.im),l2=long(PM,A.im,A.b);let best=null;
@@ -600,9 +602,28 @@ function note(m,PM,e,PE){
   for(const S of frappes(e)){const as=[S.a],bs=[S.b];
     for(const k of[.9,1.05,1.2]){let i=S.im,s=0;while(i>S.a&&s<l1*k){s+=D(PE[i],PE[i-1]);i--}if(i>S.a)as.push(i);i=S.im;s=0;while(i<S.b&&s<l2*k){s+=D(PE[i],PE[i+1]);i++}if(i<S.b)bs.push(i)}
     for(const a of new Set(as))for(const b of new Set(bs)){if(b-a<4)continue;const k=caler(TA,trace(PE,a,b));if(!best||k.d<best.d-.002)best={...k,a,b,im:S.im}}}
-  const q=rythme(m,A,e,best),forme=100*Math.exp(-Math.max(0,best.d-.03)/.14),ryt=100*Math.exp(-Math.max(0,q-.06)/.5);
+  const q=rythme(m,A,e,best),forme=100*Math.exp(-Math.max(0,best.d-(m.tol||.03))/.14),ryt=100*Math.exp(-Math.max(0,q-(m.tolr||.06))/.5);
   return{pc:Math.round(.7*forme+.3*ryt),forme:Math.round(forme),rythme:Math.round(ryt),cm:best.d*100,q,P:PE.map(best.f),A,B:{a:best.a,b:best.b,im:best.im}}}
-note.modele=modele;return note;
+note.modele=modele;
+/* modèle moyen : les frappes sont superposées, celles qui sortent du lot sont écartées, puis on fait la moyenne.
+   La marge acceptée est l'écart habituel entre une frappe du modèle et sa propre moyenne. */
+note.moyenne=L=>{
+  const N=60,moy=a=>a.reduce((x,y)=>x+y,0)/a.length,med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];
+  const F=L.map(r=>{const S=modele(r),s=[0];for(let i=S.a+1;i<=S.b;i++)s.push(s[i-1-S.a]+D(r.p[i],r.p[i-1]));const l=s[s.length-1]||1,q=[];let i=1;
+    for(let k=0;k<N;k++){const x=l*k/(N-1);while(i<s.length-1&&s[i]<x)i++;const u=Math.max(0,Math.min(1,(x-s[i-1])/((s[i]-s[i-1])||1))),j=S.a+i,mix=(a,b)=>a+(b-a)*u;q.push({p:r.p[j].map((z,c)=>mix(r.p[j-1][c],z)),t:mix(r.t[j-1],r.t[j])-r.t[S.im],v:mix(r.v[j-1],r.v[j])})}
+    return{r,q,P:q.map(z=>z.p)}});
+  /* départ : la frappe la plus proche de toutes les autres */
+  const dd=F.map(a=>moy(F.filter(b=>b!==a).map(b=>caler(a.P,b.P).d)));let ref=F[dd.indexOf(Math.min(...dd))].P,G=F;
+  for(let k=0;k<4;k++){F.forEach(f=>{const c=caler(ref,f.P);f.Z=f.P.map(c.f);f.d=c.d});
+    if(k===1&&F.length>3){const m=med(F.map(f=>f.d));G=F.filter(f=>f.d<=Math.max(.08,m*2.2));if(G.length<3)G=F}
+    ref=ref.map((_,i)=>[0,1,2].map(c=>moy(G.map(f=>f.Z[i][c]))))}
+  const t=ref.map((_,i)=>moy(G.map(f=>f.q[i].t))),v=ref.map((_,i)=>moy(G.map(f=>f.q[i].v)));for(let i=1;i<N;i++)if(t[i]<=t[i-1])t[i]=t[i-1]+1e-3;
+  const t0=t[0],M={...G[0].r,t:t.map(z=>+(z-t0).toFixed(4)),v:v.map(z=>+z.toFixed(3)),p:ref.map(p=>p.map(z=>+z.toFixed(3))),at:[],ax:ref.map(()=>[0,0,1]),fx:undefined,dbg:undefined,moy:G.length,sur:F.length};
+  M.im=v.indexOf(Math.max(...v));M.vmax=v[M.im];M.dur=t[N-1]-t0;
+  const e=G.map(f=>caler(ref,f.P).d),n=G.length,k=Math.sqrt((n+1)/(n-1)),A=modele(M);
+  const y=G.map(f=>rythme(M,A,f.r,modele(f.r)));
+  M.ecart=moy(e)*k;M.tol=Math.max(.03,Math.min(.09,M.ecart*1.15));M.tolr=Math.max(.06,Math.min(.25,moy(y)*k*1.15));return M};
+return note;
 })();
 
 /* modèles et scores : gardés à part, supprimer un geste ne supprime pas le modèle */
@@ -611,40 +632,47 @@ const saveC=()=>{while(SC.length>1500)SC.pop();try{localStorage.setItem(KEY+'-co
 $('sb').checked=sansB;
 const bonh=v=>{sansB=v;$('sb').checked=v;try{localStorage.setItem(KEY+'-sansb',v?'1':'')}catch(e){}draw()};
 $('sb').onchange=()=>bonh($('sb').checked);
-const ouvre=m=>{DF={m,v:coupe(m,Copie.modele(m))};tiD=DF.v.im;view={y:m.main==='G'?Math.PI-.35:.35,p:.12}};
-function creer(r){let m=MO.find(z=>z.mid===r.id);if(!m){const{dbg,at,...z}=r;m={...z,at:[],mid:r.id,nom:r.nom||'Sans nom',main:r.main||'D',taille:r.taille||165};MO.unshift(m);if(!saveC()){MO.shift();alert('Mémoire pleine : efface des gestes avant de créer un modèle.');return}}ouvre(m);va('defi')}
+const ouvre=m=>{DF={m,v:{...coupe(m,Copie.modele(m)),zone:m.moy?m.tol:0}};tiD=DF.v.im;view={y:m.main==='G'?Math.PI-.35:.35,p:.12}};
+function creer(r){let m=r.moy?null:MO.find(z=>z.mid===r.id);if(!m){const{dbg,at,...z}=r;m={...z,at:[],mid:r.moy?Date.now():r.id,nom:r.nom||'Sans nom',main:r.main||'D',taille:r.taille||165};MO.unshift(m);if(!saveC()){MO.shift();alert('Mémoire pleine : efface des gestes avant de créer un modèle.');return}}ouvre(m);va('defi')}
 $('fmod').onclick=()=>creer(cur);
 /* le geste de l'élève est ramené à la main et à la taille du modèle avant d'être comparé */
 /* ne garde que la frappe d'un geste, pour l'affichage */
-const coupe=(r,S)=>{const q=k=>r[k]&&r[k].slice(S.a,S.b+1),t0=r.t[S.a];return{...r,t:q('t').map(z=>z-t0),v:q('v'),p:q('p'),P:q('P'),ax:q('ax'),fx:q('fx'),im:S.im-S.a,vmax:r.v[S.im],dur:r.t[S.b]-t0}};
+const coupe=(r,S)=>{const q=k=>r[k]&&r[k].slice(S.a,S.b+1),t0=r.t[S.a];return{...r,t:q('t').map(z=>z-t0),v:q('v'),p:q('p'),P:q('P'),ax:q('ax'),fx:r.fx?q('fx'):undefined,im:S.im-S.a,vmax:r.v[S.im],dur:r.t[S.b]-t0}};
 function note(m,e){const g=(e.main||'D')!==m.main?-1:1,k=m.taille/(e.taille||165),PM=body(m).P,pe=g=>e.p.map(z=>[z[0]*k,z[1]*k*g,z[2]*k]),c=Copie(m,PM,e,pe(g)),inv=Copie(m,PM,e,pe(-g));
   const sm=PM.slice(c.A.a,c.A.b+1),se=c.P.slice(c.B.a,c.B.b+1),am=q=>{const z=q.map(p=>p[2]);return Math.max(...z)-Math.min(...z)},lo=q=>q.reduce((s,p,i)=>i?s+Core.len(p.map((z,j)=>z-q[i-1][j])):0,0),dh=(am(se)-am(sm))*100,dl=(lo(se)-lo(sm))*100;
   let T=[[Math.abs(dh)/10,dh<0?'Ton geste ne monte pas assez : il manque '+fr(-dh)+' cm.':'Ton geste monte trop : '+fr(dh)+' cm de plus.'],[Math.abs(dl)/35,dl<0?'Ton geste est trop court : il manque '+fr(-dl)+' cm.':'Ton geste est trop long : '+fr(dl)+' cm de plus.'],[(80-c.rythme)/15,'Ton rythme est différent : regarde le ralenti.']].sort((a,b)=>b[0]-a[0])[0];
   if(inv.forme>c.forme+30)T=[9,'Geste à l\'envers : vérifie « droite » ou « gauche » dans la fiche du joueur.'];else if(c.pc<60&&e.ql===0)T=[9,'Mesure peu fiable : fige-toi bien avant et après, puis recommence.'];
-  const pr=Math.max(0,...SC.filter(z=>z.mid===m.mid&&z.nom===e.nom).map(z=>z.pc)),sc={id:e.id,mid:m.mid,nom:e.nom,pc:c.pc,f:c.forme,r:c.rythme};SC.unshift(sc);saveC();
+  const pr=Math.max(0,...SC.filter(z=>z.mid===m.mid&&z.nom===e.nom).map(z=>z.pc)),sc={id:e.id,mid:m.mid,nom:e.nom,pc:c.pc,ok:m.moy&&c.cm<=m.tol*100?1:0,f:c.forme,r:c.rythme};SC.unshift(sc);saveC();
   if(raw)raw.copie={t:m.t,v:m.v,p:m.p,im:m.im,main:m.main,taille:m.taille,eleve:[e.main,e.taille],score:[c.pc,c.forme,c.rythme,+c.cm.toFixed(1),inv.forme]};
   ouvre(m);DF.e=coupe({...e,P:c.P,col:'#cf4a0c'},c.B);DF.sc=sc;DF.rec=pr>0&&c.pc>pr;DF.tip=T[0]>=1?T[1]:'';say(c.pc+' pour cent')}
 function drawD(){const c=$('tD');if(!c||!DF.m)return;traj(DF.v,c,tiD,DF.e?[DF.e]:[])}
 function classement(m){const b={};SC.filter(z=>z.mid===m.mid).forEach(z=>{const k=z.nom||'Sans nom',o=b[k]||(b[k]={nom:k,pc:-1,n:0});o.n++;o.pc=Math.max(o.pc,z.pc)});return Object.values(b).sort((x,y)=>y.pc-x.pc)}
 function pageD(){
   const el=(t,x,k)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(k)e.className=k;return e},bt=(x,f,k)=>{const b=el('button',x,k);b.type='button';b.onclick=f;return b},V=$('vD'),re=()=>{pageD();draw();scrollTo(0,0)},nomM=m=>m.geste+' ('+m.sport.toLowerCase()+')';
+  if(DF.neuf){ /* enregistrer plusieurs frappes, le modèle est leur moyenne */
+    const o=DF.neuf,F=el('div'),lb=(t,e)=>{const l=el('label',t);l.style.marginBottom='10px';l.append(e);return l},S=el('select'),P=el('select'),G=el('select'),two=el('div',null,'two'),seg=el('div',null,'seg'),l=noms(),msg=el('p',DF.err||'','note'+(DF.err?' err':''));msg.id='dmsg';
+    opts(S,[['','Choisis un joueur'],...l.map(n=>['j'+n,n])],qui&&J[qui]?'j'+qui:'');opts(P,Object.keys(SPORTS).map(x=>[x,x]),$('sport').value);const g=()=>opts(G,SPORTS[P.value].g.map(x=>[x,x]),SPORTS[P.value].g.includes($('geste').value)?$('geste').value:SPORTS[P.value].g[0]);g();P.onchange=g;two.append(lb('Sport',P),lb('Coup',G));
+    [4,5,6].forEach(n=>{const b=bt(n+' frappes',()=>{o.n=n;[...seg.children].forEach((z,i)=>z.className=i+4===n?'on':'')},o.n===n?'on':'');seg.append(b)});
+    const go=bt('Enregistrer les frappes',()=>{if(ses)return;if(!S.value){msg.className='note err';msg.textContent='Choisis qui fait le modèle.';return}qui=S.value.slice(1);saveJ();joueurs();$('sport').value=P.value;fillG();$('geste').value=G.value;copie=null;serie={n:o.n,L:[]};lance()},'go');
+    F.append(el('p','Refais plusieurs fois le même geste. L\'appli en fait la moyenne, et la marge acceptée vient de tes propres écarts.'),...(l.length?[lb('Qui fait le modèle ?',S),two,seg,el('div')]:[el('p','Inscris d\'abord le prof dans Joueurs.')]));F.style.marginBottom='12px';
+    V.replaceChildren(bt('← Retour',()=>{DF={};re()}),el('h2','Nouveau modèle'),F,...(l.length?[go,msg]:[]),Object.assign(bt('Partir d\'un geste déjà enregistré',()=>{DF={choix:1};re()}),{style:'width:100%;margin-top:10px'}));return}
   if(DF.choix){ /* choisir un geste enregistré */
     const l=H.filter(r=>!bad(r)).slice(0,60);
     V.replaceChildren(bt('← Retour',()=>{DF={};re()}),el('h2','Quel geste sert de modèle ?'),...(l.length?l.map(r=>{const b=bt(null,()=>creer(r),'mo'),z=el('span');z.append(el('b',(r.nom||'Sans nom')+', '+r.geste.toLowerCase()),el('small',r.sport+', '+quand(r)));b.append(z,el('em',fr(r.vmax*K)+' km/h'));return b}):[el('p','Aucun geste enregistré. Inscris-toi dans Joueurs (par exemple « Prof »), fais ton geste dans Test, puis reviens ici.')]));return}
   const m=DF.m;
-  if(!m){V.replaceChildren(el('h2','Copie le modèle'),el('p','Le prof fait un geste. Les élèves le reproduisent. Le plus proche gagne.'),...MO.map(m=>{const c=classement(m),b=bt(null,()=>{ouvre(m);re()},'mo'),z=el('span');z.append(el('b',nomM(m)),el('small','Modèle : '+m.nom+(c.length?', en tête : '+c[0].nom+' '+c[0].pc+' %':'')));b.append(z,el('em','→'));return b}),Object.assign(bt('＋ Créer un modèle',()=>{DF={choix:1};re()},MO.length?'':'go'),{style:'width:100%;margin-top:14px'}));return}
+  if(!m){V.replaceChildren(el('h2','Copie le modèle'),el('p','Le prof fait un geste. Les élèves le reproduisent. Le plus proche gagne.'),...MO.map(m=>{const c=classement(m),b=bt(null,()=>{ouvre(m);re()},'mo'),z=el('span');z.append(el('b',nomM(m)),el('small','Modèle : '+m.nom+(c.length?', en tête : '+c[0].nom+' '+c[0].pc+' %':'')));b.append(z,el('em','→'));return b}),Object.assign(bt('＋ Créer un modèle',()=>{DF={neuf:{n:5}};re()},MO.length?'':'go'),{style:'width:100%;margin-top:14px'}));return}
   const cv=el('canvas');cv.id='tD';cv.dataset.h=e_h();doigt(cv);
   const ck=el('label',null,'ck'),ci=el('input');ck.style.border=0;ci.type='checkbox';ci.checked=sansB;ci.onchange=()=>bonh(ci.checked);ck.append(ci,el('span','Enlever le bonhomme'));
   const pl=bt('Rejouer au ralenti',()=>joue(DF.v,i=>tiD=i),'go play'),msg=el('p','');msg.id='dmsg';msg.className='note';
-  const go=t=>bt(t,()=>{if(ses)return;stopPlay();$('sport').value=m.sport;fillG();$('geste').value=m.geste;copie=m;lance()},'go');
+  const go=t=>bt(t,()=>{if(ses)return;stopPlay();$('sport').value=m.sport;fillG();$('geste').value=m.geste;serie=null;copie=m;lance()},'go');
   const q=el('label','Qui joue ?'),s=el('select');q.style.margin='14px 0 10px';opts(s,[['','Choisis un joueur'],...noms().map(n=>['j'+n,n])],qui&&J[qui]&&(DF.sc||qui!==m.nom)?'j'+qui:'');q.append(s);
   const C=classement(m),cl=el('div');C.forEach((c,i)=>{const d=el('div',null,'cl'+(i?'':' p1')+(DF.sc&&(DF.sc.nom||'Sans nom')===c.nom?' moi':'')),z=el('span',c.nom);z.append(el('small',c.n+' essai'+(c.n>1?'s':'')));d.append(el('i',i+1),z,el('b',c.pc+' %'));cl.append(d)});
   const A=[bt('← Tous les modèles',()=>{stopPlay();DF={};re()})];
   if(DF.sc){const x=DF.sc,P=el('div',null,'pc'),bar=(t,v)=>{const d=el('div',null,'sc'),w=el('div'),u=el('u');u.style.width=v+'%';w.append(u);d.append(el('span',t),w,el('b',v+' %'));return d};
-    P.append(el('span',x.nom||'Sans nom'),el('b',x.pc+' %'),el('span',x.pc>=90?'Copie presque parfaite !':x.pc>=75?'Très proche du modèle':x.pc>=55?'Tu t\'approches':'Encore loin du modèle'));if(DF.rec)P.append(el('p','Nouveau record personnel'));if(DF.tip)P.append(el('p',DF.tip));
-    const L=el('div',null,'leg');L.style.marginTop='8px';[['#14213a','Modèle'],['#cf4a0c',x.nom||'Élève']].forEach(([c,t])=>{const z=el('span'),i=el('i');i.style.background=c;z.append(i,t);L.append(z)});
+    P.append(el('span',x.nom||'Sans nom'),el('b',x.pc+' %'),el('span',x.pc>=90?'Copie presque parfaite !':x.pc>=75?'Très proche du modèle':x.pc>=55?'Tu t\'approches':'Encore loin du modèle'));if(x.ok)P.append(el('p','Ton trajet est dans la zone acceptée'));if(DF.rec)P.append(el('p','Nouveau record personnel'));if(DF.tip)P.append(el('p',DF.tip));
+    const L=el('div',null,'leg');L.style.marginTop='8px';[['#14213a','Modèle'],...(m.moy?[['#bfe3cf','Zone acceptée']]:[]),['#cf4a0c',x.nom||'Élève']].forEach(([c,t])=>{const z=el('span'),i=el('i');i.style.background=c;z.append(i,t);L.append(z)});
     A.push(P,bar('Forme',x.f),bar('Rythme',x.r),cv,L,pl,ck)}
-  else A.push(el('h2',nomM(m)),el('p','Modèle : '+m.nom+'. Observe bien, puis copie.','note'),cv,el('p','Tourne avec le doigt','note'),pl,ck);
+  else A.push(el('h2',nomM(m)),el('p','Modèle : '+m.nom+(m.moy?', moyenne de '+m.moy+' frappes':', une seule frappe')+'. Observe bien, puis copie.','note'),...(m.moy?[el('p',m.ecart>.07?'Tes frappes sont assez différentes entre elles : la marge est large et le défi sera trop facile. Mieux vaut refaire le modèle.':'En vert, la zone acceptée : '+fr(m.tol*100)+' cm autour du trajet.'+(m.moy<m.sur?' '+(m.sur-m.moy)+' frappe'+(m.sur-m.moy>1?'s ratées écartées.':' ratée écartée.'):''),m.ecart>.07?'note err':'note')]:[]),cv,el('p','Tourne avec le doigt','note'),pl,ck);
   const B=go(DF.sc?'Nouvel essai':'À toi de copier');B.disabled=!s.value;B.style.opacity=s.value?1:.45;
   s.onchange=()=>{qui=s.value.slice(1);saveJ();joueurs();B.disabled=!s.value;B.style.opacity=s.value?1:.45};
   if(noms().length)A.push(q,B);else A.push(el('p','Inscris les élèves dans Joueurs pour commencer.'));
@@ -654,8 +682,8 @@ function pageD(){
   A.push(D);V.replaceChildren(...A)}
 const e_h=()=>340;
 
-let copie=null;/* modèle en cours de copie, ou null */
-$('go').onclick=()=>{copie=null;lance()};
+let copie=null,serie=null;/* modèle en cours de copie ; frappes du modèle en cours d'enregistrement */
+$('go').onclick=()=>{copie=serie=null;lance()};
 async function lance(){
   if(ses)return;ses={av:cur};$('qn').textContent=(qui||'Sans nom')+', '+$('geste').value.toLowerCase();
   audio();
@@ -679,6 +707,8 @@ async function lance(){
       if(!r){SON.non();live('bad',3,'À refaire','Geste trop petit ou parti avant le bip long');pause(now+3);return}
       SON.fin();try{navigator.vibrate([150,80,150])}catch(e){}
       if(bad(r))live('bad',3,'À refaire','Mesure incohérente : fige-toi bien après ton geste');
+      else if(serie){const k=serie.L.push(r),n=serie.n;live('done',3,'Frappe '+k+'\u00a0sur\u00a0'+n,k<n?'Reviens en position, refais le même geste':'Le modèle se calcule');setTimeout(()=>ses&&say(k<n?'Frappe '+k:'Terminé'),650);
+        if(k>=n){det=null;wait=now+99;setTimeout(end,1500)}else pause(now+3);return}
       else if(copie)live('done',3,'Terminé','Ton score arrive');
       else{live('done',3,'Terminé',qui?qui+', vitesse de la main':'Vitesse de la main',fr(r.vmax*K),'km/h');setTimeout(()=>ses&&say(fr(r.vmax*K)+' kilomètres heure'),650)}
       if(copie&&!bad(r)){det=null;wait=now+99;setTimeout(end,1400);return}
@@ -697,7 +727,7 @@ async function lance(){
   try{ses.w=await navigator.wakeLock.request('screen')}catch(e){}
   ses&&(ses.k=setTimeout(()=>{if(!n){end();fail(why(denied))}},2000));
 }
-function end(){if(!ses)return;removeEventListener('devicemotion',ses.m);removeEventListener('deviceorientation',ses.o);clearTimeout(ses.k);if(ses.w)ses.w.release();const neuf=cur!==ses.av;ses=null;$('live').className='';if(copie){const m=copie;copie=null;if(neuf&&cur&&!bad(cur))note(m,cur);show();draw();scrollTo(0,0);return}show();if(cur&&neuf)va('geste')}
+function end(){if(!ses)return;removeEventListener('devicemotion',ses.m);removeEventListener('deviceorientation',ses.o);clearTimeout(ses.k);if(ses.w)ses.w.release();const neuf=cur!==ses.av;ses=null;$('live').className='';if(copie){const m=copie;copie=null;if(neuf&&cur&&!bad(cur))note(m,cur);show();draw();scrollTo(0,0);return}if(serie){const x=serie;serie=null;if(x.L.length>=3)creer(Copie.moyenne(x.L));else{DF={neuf:x,err:x.L.length?'Il faut au moins 3 frappes pour calculer un modèle.':''}}show();draw();scrollTo(0,0);return}show();if(cur&&neuf)va('geste')}
 {let k;const b=$('stop');b.onpointerdown=()=>{clearTimeout(k);b.textContent='Continue…';k=setTimeout(()=>{b.textContent='Maintenir 1 s pour arrêter';end()},900)};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>{clearTimeout(k);b.textContent='Maintenir 1 s pour arrêter'};b.onkeydown=e=>{if(e.key==='Enter')end()};$('live').oncontextmenu=e=>e.preventDefault()}
 joueurs();show();try{navigator.storage.persist()}catch(e){}
 </script>
