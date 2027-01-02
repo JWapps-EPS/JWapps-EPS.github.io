@@ -607,6 +607,7 @@ function note(m,PM,e,PE){
 note.modele=modele;
 /* modèle moyen : les frappes sont superposées, celles qui sortent du lot sont écartées, puis on fait la moyenne.
    La marge acceptée est l'écart habituel entre une frappe du modèle et sa propre moyenne. */
+note.marge=e=>Math.max(.03,Math.min(.14,e*1.15));
 note.moyenne=L=>{
   const N=60,moy=a=>a.reduce((x,y)=>x+y,0)/a.length,med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];
   const F=L.map(r=>{const S=modele(r),s=[0];for(let i=S.a+1;i<=S.b;i++)s.push(s[i-1-S.a]+D(r.p[i],r.p[i-1]));const l=s[s.length-1]||1,q=[];let i=1;
@@ -622,12 +623,13 @@ note.moyenne=L=>{
   M.im=v.indexOf(Math.max(...v));M.vmax=v[M.im];M.dur=t[N-1]-t0;
   const e=G.map(f=>caler(ref,f.P).d),n=G.length,k=Math.sqrt((n+1)/(n-1)),A=modele(M);
   const y=G.map(f=>rythme(M,A,f.r,modele(f.r)));
-  M.ecart=moy(e)*k;M.tol=Math.max(.03,Math.min(.09,M.ecart*1.15));M.tolr=Math.max(.06,Math.min(.25,moy(y)*k*1.15));return M};
+  M.ecart=moy(e)*k;M.tol=note.marge(M.ecart);M.tolr=Math.max(.06,Math.min(.25,moy(y)*k*1.15));return M};
 return note;
 })();
 
 /* modèles et scores : gardés à part, supprimer un geste ne supprime pas le modèle */
 let MO=[],SC=[],DF={},tiD=0;try{const z=JSON.parse(localStorage.getItem(KEY+'-copie'))||{};MO=z.MO||[];SC=z.SC||[]}catch(e){}
+MO.forEach(m=>{if(m.moy)m.tol=Copie.marge(m.ecart)});
 const saveC=()=>{while(SC.length>1500)SC.pop();try{localStorage.setItem(KEY+'-copie',JSON.stringify({MO,SC}));return true}catch(e){return false}};
 $('sb').checked=sansB;
 const bonh=v=>{sansB=v;$('sb').checked=v;try{localStorage.setItem(KEY+'-sansb',v?'1':'')}catch(e){}draw()};
@@ -672,17 +674,25 @@ function pageD(){
     P.append(el('span',x.nom||'Sans nom'),el('b',x.pc+' %'),el('span',x.pc>=90?'Copie presque parfaite !':x.pc>=75?'Très proche du modèle':x.pc>=55?'Tu t\'approches':'Encore loin du modèle'));if(x.ok)P.append(el('p','Ton trajet est dans la zone acceptée'));if(DF.rec)P.append(el('p','Nouveau record personnel'));if(DF.tip)P.append(el('p',DF.tip));
     const L=el('div',null,'leg');L.style.marginTop='8px';[['#14213a','Modèle'],...(m.moy?[['#bfe3cf','Zone acceptée']]:[]),['#cf4a0c',x.nom||'Élève']].forEach(([c,t])=>{const z=el('span'),i=el('i');i.style.background=c;z.append(i,t);L.append(z)});
     A.push(P,bar('Forme',x.f),bar('Rythme',x.r),cv,L,pl,ck)}
-  else A.push(el('h2',nomM(m)),el('p','Modèle : '+m.nom+(m.moy?', moyenne de '+m.moy+' frappes':', une seule frappe')+'. Observe bien, puis copie.','note'),...(m.moy?[el('p',m.ecart>.07?'Tes frappes sont assez différentes entre elles : la marge est large et le défi sera trop facile. Mieux vaut refaire le modèle.':'En vert, la zone acceptée : '+fr(m.tol*100)+' cm autour du trajet.'+(m.moy<m.sur?' '+(m.sur-m.moy)+' frappe'+(m.sur-m.moy>1?'s ratées écartées.':' ratée écartée.'):''),m.ecart>.07?'note err':'note')]:[]),cv,el('p','Tourne avec le doigt','note'),pl,ck);
+  else A.push(el('h2',nomM(m)),el('p','Modèle : '+m.nom+(m.moy?', moyenne de '+m.moy+' frappes':', une seule frappe')+'. Observe bien, puis copie.','note'),...(m.moy?[el('p','En vert, la zone acceptée : '+fr(m.tol*100)+' cm autour du trajet.'+(m.moy<m.sur?' '+(m.sur-m.moy)+' frappe'+(m.sur-m.moy>1?'s écartées.':' écartée.'):'')+(m.ecart>.18?' Zone large : le téléphone a peut-être bougé dans la main.':''),'note')]:[]),cv,el('p','Tourne avec le doigt','note'),pl,ck);
   const B=go(DF.sc?'Nouvel essai':'À toi de copier');B.disabled=!s.value;B.style.opacity=s.value?1:.45;
   s.onchange=()=>{qui=s.value.slice(1);saveJ();joueurs();B.disabled=!s.value;B.style.opacity=s.value?1:.45};
   if(noms().length)A.push(q,B);else A.push(el('p','Inscris les élèves dans Joueurs pour commencer.'));
   A.push(msg);if(C.length)A.push(el('h2','Classement'),cl);
   const D=el('details'),R=el('div',null,'row');D.append(el('summary','Gérer ce modèle'),el('p','Seule la frappe compte, du bras en arrière jusqu\'à la fin du geste. Le score compte pour 70 % la forme du trajet et pour 30 % le rythme. La force ne compte pas. La taille non plus : les deux trajets sont ramenés à la même grandeur, puis superposés. Un gaucher est retourné.','note'),R);
+  if(m.moy)R.append(bt('Envoyer les frappes du modèle',()=>frappesModele(m)));
   R.append(...(DF.sc&&raw?[bt('Envoyer le diagnostic de cet essai',()=>$('diag').click())]:[]),bt('Remettre le classement à zéro',()=>{if(confirm('Effacer tous les scores de ce modèle ?')){SC=SC.filter(z=>z.mid!==m.mid);saveC();ouvre(m);re()}}),bt('Supprimer ce modèle',()=>{if(confirm('Supprimer ce modèle et son classement ?')){MO=MO.filter(z=>z!==m);SC=SC.filter(z=>z.mid!==m.mid);saveC();DF={};re()}}));
   A.push(D);V.replaceChildren(...A)}
 const e_h=()=>340;
+async function envoie(o,nom){const f=new File([JSON.stringify(o)],nom,{type:'text/plain'});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=nom;a.click()}
+/* les frappes du modèle : mesures brutes si elles sont encore en mémoire, sinon les trajets enregistrés */
+function frappesModele(m){const k=x=>x.map(z=>+z.toFixed(3)),pro=H.filter(r=>r.nom===m.nom&&same(r,m)).slice(0,12).map(({dbg,id,t,v,p,im,ql,sat,cut,rot,vmax,dist,main,taille})=>({dbg,id,t,v,p,im,ql,sat,cut,rot,vmax,dist,main,taille}));
+  envoie({v:1,ua:navigator.userAgent,modele:{moy:m.moy,sur:m.sur,ecart:m.ecart,tol:m.tol,tolr:m.tolr,t:m.t,v:m.v,p:m.p,im:m.im,geste:m.geste,main:m.main,taille:m.taille},trajets:pro,
+    bruts:brut&&brut.mid===m.mid?brut.B.map(b=>({i0:b.i0,i1:b.i1,S:b.S.map(x=>[+(x.t-b.S[0].t).toFixed(4),...k(x.f),...k(x.r),...(x.u?k(x.u):[]),...(x.q?k(x.q):[])])})):null},'frappes-modele.txt')}
 
-let copie=null,serie=null;/* modèle en cours de copie ; frappes du modèle en cours d'enregistrement */
+let copie=null,serie=null,brut=null;/* modèle en cours de copie ; frappes du modèle en cours d'enregistrement */
 $('go').onclick=()=>{copie=serie=null;lance()};
 async function lance(){
   if(ses)return;ses={av:cur};$('qn').textContent=(qui||'Sans nom')+', '+$('geste').value.toLowerCase();
@@ -707,7 +717,7 @@ async function lance(){
       if(!r){SON.non();live('bad',3,'À refaire','Geste trop petit ou parti avant le bip long');pause(now+3);return}
       SON.fin();try{navigator.vibrate([150,80,150])}catch(e){}
       if(bad(r))live('bad',3,'À refaire','Mesure incohérente : fige-toi bien après ton geste');
-      else if(serie){const k=serie.L.push(r),n=serie.n;live('done',3,'Frappe '+k+'\u00a0sur\u00a0'+n,k<n?'Reviens en position, refais le même geste':'Le modèle se calcule');setTimeout(()=>ses&&say(k<n?'Frappe '+k:'Terminé'),650);
+      else if(serie){const k=serie.L.push(r),n=serie.n;(serie.B??=[]).push(raw);live('done',3,'Frappe '+k+'\u00a0sur\u00a0'+n,k<n?'Reviens en position, refais le même geste':'Le modèle se calcule');setTimeout(()=>ses&&say(k<n?'Frappe '+k:'Terminé'),650);
         if(k>=n){det=null;wait=now+99;setTimeout(end,1500)}else pause(now+3);return}
       else if(copie)live('done',3,'Terminé','Ton score arrive');
       else{live('done',3,'Terminé',qui?qui+', vitesse de la main':'Vitesse de la main',fr(r.vmax*K),'km/h');setTimeout(()=>ses&&say(fr(r.vmax*K)+' kilomètres heure'),650)}
@@ -727,7 +737,7 @@ async function lance(){
   try{ses.w=await navigator.wakeLock.request('screen')}catch(e){}
   ses&&(ses.k=setTimeout(()=>{if(!n){end();fail(why(denied))}},2000));
 }
-function end(){if(!ses)return;removeEventListener('devicemotion',ses.m);removeEventListener('deviceorientation',ses.o);clearTimeout(ses.k);if(ses.w)ses.w.release();const neuf=cur!==ses.av;ses=null;$('live').className='';if(copie){const m=copie;copie=null;if(neuf&&cur&&!bad(cur))note(m,cur);show();draw();scrollTo(0,0);return}if(serie){const x=serie;serie=null;if(x.L.length>=3)creer(Copie.moyenne(x.L));else{DF={neuf:x,err:x.L.length?'Il faut au moins 3 frappes pour calculer un modèle.':''}}show();draw();scrollTo(0,0);return}show();if(cur&&neuf)va('geste')}
+function end(){if(!ses)return;removeEventListener('devicemotion',ses.m);removeEventListener('deviceorientation',ses.o);clearTimeout(ses.k);if(ses.w)ses.w.release();const neuf=cur!==ses.av;ses=null;$('live').className='';if(copie){const m=copie;copie=null;if(neuf&&cur&&!bad(cur))note(m,cur);show();draw();scrollTo(0,0);return}if(serie){const x=serie;serie=null;if(x.L.length>=3){const M=Copie.moyenne(x.L);brut={L:x.L,B:x.B};creer(M);DF.m&&(brut.mid=DF.m.mid)}else{DF={neuf:x,err:x.L.length?'Il faut au moins 3 frappes pour calculer un modèle.':''}}show();draw();scrollTo(0,0);return}show();if(cur&&neuf)va('geste')}
 {let k;const b=$('stop');b.onpointerdown=()=>{clearTimeout(k);b.textContent='Continue…';k=setTimeout(()=>{b.textContent='Maintenir 1 s pour arrêter';end()},900)};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>{clearTimeout(k);b.textContent='Maintenir 1 s pour arrêter'};b.onkeydown=e=>{if(e.key==='Enter')end()};$('live').oncontextmenu=e=>e.preventDefault()}
 joueurs();show();try{navigator.storage.persist()}catch(e){}
 </script>
