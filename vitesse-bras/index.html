@@ -205,11 +205,15 @@ function solve(S,i0,i1,map,L){
   /* enregistrement long : on ne garde que la frappe, entre les deux instants les plus calmes qui l'entourent,
      sinon l'erreur d'intégration grossit avec la durée */
   let A=0,B=n-1;
-  if(t[n-1]>1.7){const wl=w.map(len),al2=a.map(len),sm=(y,i,k)=>{let z=0,c=0;for(let j=Math.max(0,i-k);j<=Math.min(n-1,i+k);j++){z+=y[j];c++}return z/c};
-    let pk=0,pm=0;for(let i=0;i<n;i++){const z=sm(wl,i,2)*9+sm(al2,i,2);if(z>pm){pm=z;pk=i}}
+  {const wl=w.map(len),al2=a.map(len),sm=(y,i,k)=>{let z=0,c=0;for(let j=Math.max(0,i-k);j<=Math.min(n-1,i+k);j++){z+=y[j];c++}return z/c};
+    const en=wl.map((_,i)=>sm(wl,i,2)*9+sm(al2,i,2)),pm=Math.max(...en);let pk=en.indexOf(pm);const pk0=pk;
+    /* le bras ramené vite après le coup peut être plus rapide que le coup : on garde le premier mouvement fort, s'il est
+       séparé du suivant par un net ralentissement */
+    for(let i=1;i<pk0;i++)if(en[i]>=pm*.5&&en[i]>=en[i-1]&&en[i]>en[i+1]&&t[pk0]-t[i]<1.6&&t[pk0]-t[i]>.15&&Math.min(...wl.slice(i,pk0+1).map((_,j)=>sm(wl,i+j,1)))<sm(wl,i,1)*.45){pk=i;break}
+    if(t[n-1]>1.7||pk!==pk0){
     const calm=(x,y,d)=>{if(x<=0&&d<0)x=0;let b=-1,m=1e9;for(let i=0;i<n;i++)if(t[i]>=x&&t[i]<=y){const z=sm(wl,i,2)+sm(al2,i,2)/4+Math.abs(t[i]-t[pk])*.4;if(z<m){m=z;b=i}}return b};
     if(t[pk]>1.3){const i=calm(t[pk]-1.3,t[pk]-.3,-1);if(i>=0)A=i}
-    if(t[n-1]-t[pk]>.9){const i=calm(t[pk]+.2,t[pk]+.9,1);if(i>=0)B=i}}
+    if(t[n-1]-t[pk]>.9||pk!==pk0){const i=calm(t[pk]+(pk!==pk0?.1:.2),Math.min(t[pk]+.9,pk!==pk0?t[pk0]:1e9),1);if(i>=0)B=i}}}
   return fin(t,a,q,w,L,A,B,cw,{tilt,sat,lever,gap,cut:A>0||B<n-1});
 }
 function fin(t,a,q,w,L,A,B,cw,o){
