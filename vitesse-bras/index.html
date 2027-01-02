@@ -571,11 +571,13 @@ function trace(r,P,n=48){
 function paires(A,B){const n=A.length,m=B.length,C=Array.from({length:n},()=>new Float64Array(m));
   for(let i=0;i<n;i++)for(let j=0;j<m;j++){const p=i&&j?Math.min(C[i-1][j-1],C[i-1][j],C[i][j-1]):i?C[i-1][j]:j?C[i][j-1]:0;C[i][j]=p+D(A[i],B[j])}
   const o=[];let i=n-1,j=m-1;for(;;){o.push([i,j]);if(!i&&!j)break;if(!i)j--;else if(!j)i--;else{const a=C[i-1][j-1],b=C[i-1][j],c=C[i][j-1];if(a<=b&&a<=c){i--;j--}else if(b<=c)i--;else j--}}return o}
-function caler(A,B){ /* tourne (autour de la verticale) et glisse B sur A */
+/* tourne (autour de la verticale), glisse et met B à l'échelle de A. La taille est déjà ramenée à celle du modèle ;
+   la marge de ±18 % absorbe une taille mal notée ou des bras plus longs, sans excuser un geste vraiment trop petit */
+function caler(A,B){
   let W=Array.from(A,(_,i)=>[i,i]),f;
   for(let k=0;k<6;k++){const g=(Z,q)=>[0,1,2].map(c=>W.reduce((s,w)=>s+Z[w[q]][c],0)/W.length),a=g(A,0),b=g(B,1);let x=0,y=0;
     for(const[i,j]of W){const p=A[i],q=B[j],px=p[0]-a[0],py=p[1]-a[1],qx=q[0]-b[0],qy=q[1]-b[1];x+=px*qx+py*qy;y+=py*qx-px*qy}
-    const h=Math.atan2(y,x),c=Math.cos(h),s=Math.sin(h);f=p=>{const u=p[0]-b[0],v=p[1]-b[1];return[a[0]+c*u-s*v,a[1]+s*u+c*v,a[2]+p[2]-b[2]]};W=paires(A,B.map(f))}
+    const h=Math.atan2(y,x),c=Math.cos(h),s=Math.sin(h);let u2=0,d2=0;for(const[i,j]of W){const p=A[i],q=B[j],u=q[0]-b[0],v=q[1]-b[1],w=q[2]-b[2];u2+=(p[0]-a[0])*(c*u-s*v)+(p[1]-a[1])*(s*u+c*v)+(p[2]-a[2])*w;d2+=u*u+v*v+w*w}const e=Math.max(.82,Math.min(1.18,u2/(d2||1)));f=p=>{const u=p[0]-b[0],v=p[1]-b[1];return[a[0]+e*(c*u-s*v),a[1]+e*(s*u+c*v),a[2]+e*(p[2]-b[2])]};W=paires(A,B.map(f))}
   const Z=B.map(f);return{f,d:W.reduce((s,[i,j])=>s+D(A[i],Z[j]),0)/W.length}}
 function rythme(a,b){const at=(r,x)=>{const T=r.t[r.im]+x;if(T<=r.t[0]||T>=r.t[r.t.length-1])return 0;const j=r.t.findIndex(z=>z>=T),u=(T-r.t[j-1])/(r.t[j]-r.t[j-1]);return(r.v[j-1]+(r.v[j]-r.v[j-1])*u)/r.vmax};
   let best=1;for(let d=-.04;d<=.041;d+=.02){let e=0,m=0;for(let x=-.6;x<=.4;x+=.02){const p=at(a,x),q=at(b,x+d);e+=Math.abs(p-q);m+=Math.max(p,q)}best=Math.min(best,e/m)}return best}
@@ -624,7 +626,7 @@ function pageD(){
   s.onchange=()=>{qui=s.value.slice(1);saveJ();joueurs();B.disabled=!s.value;B.style.opacity=s.value?1:.45};
   if(noms().length)A.push(q,B);else A.push(el('p','Inscris les élèves dans Joueurs pour commencer.'));
   A.push(msg);if(C.length)A.push(el('h2','Classement'),cl);
-  const D=el('details'),R=el('div',null,'row');D.append(el('summary','Gérer ce modèle'),el('p','Le score compte pour 70 % la forme du trajet et pour 30 % le rythme. La force ne compte pas. La taille et la main de l\'élève sont prises en compte.','note'),R);
+  const D=el('details'),R=el('div',null,'row');D.append(el('summary','Gérer ce modèle'),el('p','Le score compte pour 70 % la forme du trajet et pour 30 % le rythme. La force ne compte pas. La taille non plus : les deux trajets sont ramenés à la même grandeur, puis superposés. Un gaucher est retourné.','note'),R);
   R.append(bt('Remettre le classement à zéro',()=>{if(confirm('Effacer tous les scores de ce modèle ?')){SC=SC.filter(z=>z.mid!==m.mid);saveC();ouvre(m);re()}}),bt('Supprimer ce modèle',()=>{if(confirm('Supprimer ce modèle et son classement ?')){MO=MO.filter(z=>z!==m);SC=SC.filter(z=>z.mid!==m.mid);saveC();DF={};re()}}));
   A.push(D);V.replaceChildren(...A)}
 const e_h=()=>340;
